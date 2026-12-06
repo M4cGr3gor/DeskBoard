@@ -1,0 +1,2 @@
+// Icono de la aplicación (ejecutable, bandeja). Regenerar con tools\make_icon.ps1.
+1 ICON "deskboard.ico"
