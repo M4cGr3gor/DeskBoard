@@ -9,7 +9,7 @@
 - **Notas pegadas al escritorio**, con fondo de cristal desenfocado y teñido. Quedan por debajo de las ventanas (se ven con Win+D o mostrando el escritorio), no salen en Alt+Tab ni en la barra de tareas y aparecen en todos los escritorios virtuales.
   - Dos tipos: texto de varias líneas o lista de tareas con casillas.
   - **Libretas:** al soltar una nota encima de otra se agrupan; las pestañas de color cambian de hoja o la separan.
-  - Arrastrar con efecto fantasma, **alinear al arrastrar** con las demás ventanas, redimensionar, 16 colores, cortar/copiar/pegar y deshacer.
+  - Arrastrar con efecto fantasma, redimensionar, 16 colores, cortar/copiar/pegar y deshacer.
   - Recuerdan posición, tamaño y monitor. Si un monitor se desconecta, sus notas pasan al principal y vuelven solas al reconectarlo.
 - **Calendario** de cristal con la semana empezando en lunes.
   - Eventos con hora opcional, descripción y recordatorios de 1, 2 o 3 días antes, que llegan como notificaciones de Windows.
@@ -21,6 +21,7 @@
   - **Monitor del sistema:** CPU, memoria, actividad del disco, espacio libre de las unidades que elijas, red y volumen. Cuatro variantes: gráficas, barras, anillos y una línea. **No mide ni pinta mientras otra ventana lo tapa.**
   - **Próximo evento:** el siguiente evento del calendario (o los tres siguientes).
   - Fuentes de Windows, fuentes propias (`.ttf`, `.otf` o `.zip`) y un catálogo de fuentes libres de Google Fonts que se pueden previsualizar e instalar sin permisos de administrador.
+- **Alinear al arrastrar:** notas, calendario y widgets se alinean con los bordes de los demás y con el centro de la pantalla, en horizontal y en vertical.
 - **Panel «Configuración»** con tinte y transparencia de notas y calendario, y las opciones de cada widget.
 - **Icono en la bandeja:** doble clic crea una nota; con clic derecho, el menú (mostrar u ocultar cada elemento, iniciar con Windows, abrir `.ics` con DeskBoard…).
 

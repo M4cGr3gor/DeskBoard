@@ -25,7 +25,8 @@ src/model/      Lógica pura, sin ventanas (se prueba en tests/)
                 siguiente tic y tamaños por estilo
   Widgets       Fecha (textos y tamaños), monitor (porcentajes, formatos, historial de 40 puntos), próximo
                 evento (lista y cuándo cambia) y las fuentes elegibles (kFontChoices)
-  Snap          "Alinear al arrastrar": desplazamiento que lleva un borde al mismo borde de otro rectángulo cercano
+  Snap          "Alinear al arrastrar": desplazamiento que lleva un borde al mismo borde de otro rectángulo cercano,
+                o el centro al centro del monitor entero (rcMonitor, donde queda centrado el fondo de pantalla)
   Events        Eventos del calendario, alta/edición/baja, eventos de un día y cálculo de los avisos
   Ics           Lector de iCalendar (RFC 5545): líneas plegadas, parámetros, escapes, VEVENT (y VTODO como evento:
                 DTSTART o, si no, DUE), VTIMEZONE y VALARM

@@ -298,7 +298,11 @@ SnapOffset App::snapOffset(const SnapRect& moving, uint64_t exceptBook, HWND exc
   }
   UINT dx = 96, dy = 96;
   GetDpiForMonitor(mon, MDT_EFFECTIVE_DPI, &dx, &dy);
-  return snapEdges(moving, others, static_cast<int>(kSnapDip * dx / 96));
+  // Centro del monitor entero (con la barra de tareas), que es donde queda centrado el fondo de pantalla.
+  MONITORINFO mi{sizeof(mi)};
+  const bool hasScreen = GetMonitorInfoW(mon, &mi) != FALSE;
+  const SnapRect screen{mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right, mi.rcMonitor.bottom};
+  return snapEdges(moving, others, static_cast<int>(kSnapDip * dx / 96), hasScreen ? &screen : nullptr);
 }
 
 void App::toggleIcsAssoc() {

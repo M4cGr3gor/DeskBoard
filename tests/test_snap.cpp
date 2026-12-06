@@ -36,6 +36,34 @@ TEST(alinear_con_el_borde_mas_cercano_y_en_los_dos_ejes) {
   CHECK_EQ(o.dx, -4);
 }
 
+TEST(alinear_al_centro_de_la_pantalla) {
+  const SnapRect screen{0, 0, 1920, 1080};  // centro: 960, 540
+  // Widget de 400 x 200 con su centro en (955, 546): salta a (960, 540) en los dos ejes.
+  const SnapOffset o = snapEdges({755, 446, 1155, 646}, {}, 10, &screen);
+  CHECK_EQ(o.dx, 5);
+  CHECK_EQ(o.dy, -6);
+  // Lejos del centro no cambia nada, y sin pantalla tampoco.
+  const SnapOffset far = snapEdges({700, 300, 1100, 500}, {}, 10, &screen);
+  CHECK(far.dx == 0 && far.dy == 0);
+  CHECK_EQ(snapEdges({755, 446, 1155, 646}, {}, 10).dx, 0);
+}
+
+TEST(alinear_al_centro_en_pantallas_desplazadas) {
+  const SnapRect left{-1920, 0, 0, 1080};  // monitor a la izquierda del principal: centro (-960, 540)
+  const SnapOffset o = snapEdges({-1163, 438, -763, 638}, {}, 10, &left);
+  CHECK_EQ(o.dx, 3);
+  CHECK_EQ(o.dy, 2);
+}
+
+TEST(alinear_gana_lo_mas_cercano_entre_borde_y_centro) {
+  const SnapRect screen{0, 0, 1920, 1080};
+  // Centro horizontal a 8 px del de la pantalla; su borde izquierdo, a 2 px del de una nota: gana la nota.
+  const SnapOffset o = snapEdges({752, 100, 1152, 300}, {{750, 400, 950, 600}}, 10, &screen);
+  CHECK_EQ(o.dx, -2);
+  // Al revés: el centro a 1 px gana al borde a 6 px.
+  CHECK_EQ(snapEdges({761, 100, 1161, 300}, {{755, 400, 950, 600}}, 10, &screen).dx, -1);
+}
+
 TEST(ajuste_alinear_al_arrastrar_se_guarda) {
   AppState s;
   CHECK(s.settings.snapAlign);  // activado de entrada
