@@ -1,6 +1,7 @@
 #include "model/Widgets.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cwchar>
 
 #include "model/ClockFace.h"
@@ -113,6 +114,19 @@ int minutesToNextChange(const EventStore& s, const Date& today, int minuteNow) {
   for (const auto& e : s.events)
     if (!e.cancelled && e.date == today && e.time > minuteNow) next = std::min(next, e.time);
   return next - minuteNow;
+}
+
+float pulseLevel(uint64_t msSinceStart) {
+  const int t = static_cast<int>(msSinceStart % kPulseCycleMs);
+  if (t >= kPulseOnMs) return 0.f;
+  const float s = std::sin(3.14159265f * static_cast<float>(t) / kPulseOnMs);  // sube y baja, sin saltos
+  return s * s;
+}
+
+int msToNextPulseFrame(uint64_t msSinceStart) {
+  const int t = static_cast<int>(msSinceStart % kPulseCycleMs);
+  if (t < kPulseOnMs) return std::min(kPulseFrameMs, kPulseOnMs - t);  // el último fotograma deja el brillo a 0
+  return kPulseCycleMs - t;
 }
 
 const std::vector<FontChoice> kFontChoices = {

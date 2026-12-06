@@ -66,6 +66,8 @@ class MonitorWindow : public WidgetWindow {
 // Próximo evento (o los tres siguientes). Su color se elige con el punto de arriba a la izquierda (paleta de 16,
 // como notas y calendario) y su transparencia es la de las notas y el calendario. Cambia solo al empezar un evento
 // de hoy, a medianoche o cuando cambian los eventos.
+// Los eventos de hoy laten (un destello suave cada 3 s) hasta que se hace clic en el widget: solo entonces repinta
+// a menudo, y nada mientras lo tapan otras ventanas. Clic derecho sobre un evento: cancelarlo.
 class NextEventWindow : public WidgetWindow {
  public:
   explicit NextEventWindow(App&);
@@ -84,9 +86,21 @@ class NextEventWindow : public WidgetWindow {
   void onMenu(UINT id) override;
   void onClickAt(float xDip, float yDip) override;
   LPCWSTR cursorAt(float xDip, float yDip) const override;
+  void onTimer(UINT_PTR id) override;
 
  private:
   RectF colorDot(float wDip) const;
   std::vector<RectF> swatches(float wDip, float hDip) const;  // con la paleta abierta
+  std::vector<const Event*> shown() const;                    // los eventos que enseña ahora
+  int rowAt(float yDip) const;                                // índice en shown(), o -1
+  bool blinks(const Event&) const;                            // de hoy y sin clic todavía
+  void syncPulse(bool want);                                  // arranca o para el latido
+
   bool paletteOpen_ = false;
+  std::vector<uint64_t> seen_;  // eventos de hoy ya vistos (clic en el widget); se olvida al cambiar de día
+  Date seenDay_{};
+  bool pulsing_ = false;
+  uint64_t pulseStart_ = 0;  // GetTickCount64 al empezar a latir
+  float level_ = 0.f;        // brillo del destello en el fotograma actual
+  uint64_t menuEvent_ = 0;   // el evento bajo el clic derecho
 };

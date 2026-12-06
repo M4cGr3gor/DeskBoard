@@ -55,6 +55,13 @@ std::wstring relativeDay(const Date& day, const Date& today);  // "hoy", "mañan
 // Minutos hasta que la lista cambie sola: el inicio del siguiente evento de hoy o la medianoche.
 int minutesToNextChange(const EventStore&, const Date& today, int minuteNow);
 
+// Pulso del aviso de un evento de hoy: un ciclo de kPulseCycleMs con un destello suave de kPulseOnMs al principio y
+// el resto quieto (sin repintar). pulseLevel: brillo de 0 a 1 en ese momento del ciclo.
+inline constexpr int kPulseCycleMs = 3000, kPulseOnMs = 1400, kPulseFrameMs = 66;  // ~15 fotogramas/s
+float pulseLevel(uint64_t msSinceStart);
+// Cuánto esperar hasta el siguiente fotograma: kPulseFrameMs durante el destello; si no, hasta el próximo destello.
+int msToNextPulseFrame(uint64_t msSinceStart);
+
 // ---- Fuentes del texto (reloj y fecha) ----
 struct FontChoice {
   const wchar_t* label;   // lo que se guarda y se ve

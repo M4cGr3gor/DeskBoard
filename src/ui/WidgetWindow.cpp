@@ -202,6 +202,8 @@ LRESULT WidgetWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
         KillTimer(hwnd_, kTickTimer);
         if (pauseWhenCovered() && covered()) scheduleTick();  // tapado: ni mide ni pinta
         else refresh();
+      } else {
+        onTimer(wp);
       }
       return 0;
     case WM_MOUSEACTIVATE:

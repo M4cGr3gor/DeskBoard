@@ -48,11 +48,13 @@ class WidgetWindow {
   virtual bool beginDragAt(float /*xDip*/, float /*yDip*/) { return false; }
   virtual void dragTo(float /*xDip*/, float /*yDip*/) {}
   virtual LPCWSTR cursorAt(float /*xDip*/, float /*yDip*/) const { return nullptr; }  // nullptr: el de mover
+  virtual void onTimer(UINT_PTR /*id*/) {}  // temporizadores propios (ids desde 2; el 1 es el tic)
 
   uint32_t glassFor(uint32_t color) const;  // color del cristal: el color sobre el fondo de pantalla de detrás
   float scale() const { return dpi_ / 96.f; }
   void render();
   void scheduleTick();
+  bool covered() const;  // tapado por otras ventanas (cinco puntos)
 
   App& app_;
   HWND hwnd_ = nullptr;
@@ -64,7 +66,6 @@ class WidgetWindow {
   LRESULT handle(UINT, WPARAM, LPARAM);
   SIZE sizePx() const;
   bool inResizeZone(POINT client) const;
-  bool covered() const;
   void finishGesture();
   void showMenu();
 

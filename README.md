@@ -19,7 +19,7 @@
   - **Reloj:** seis estilos, dos digitales y cuatro analógicos, en 12 o 24 h, con segundos y fondo opcionales.
   - **Fecha:** solo texto sobre el escritorio, en tres variantes.
   - **Monitor del sistema:** CPU, memoria, actividad del disco, espacio libre de las unidades que elijas, red y volumen. Cuatro variantes: gráficas, barras, anillos y una línea. **No mide ni pinta mientras otra ventana lo tapa.**
-  - **Próximo evento:** el siguiente evento del calendario (o los tres siguientes).
+  - **Próximo evento:** el siguiente evento del calendario (o los tres siguientes). Los eventos de hoy laten con un destello suave hasta que pulsas el widget, y con clic derecho sobre un evento se puede cancelar (queda tachado en el calendario).
   - Fuentes de Windows, fuentes propias (`.ttf`, `.otf` o `.zip`) y un catálogo de fuentes libres de Google Fonts que se pueden previsualizar e instalar sin permisos de administrador.
 - **Alinear al arrastrar:** notas, calendario y widgets se alinean con los bordes de los demás y con el centro de la pantalla, en horizontal y en vertical.
 - **Panel «Configuración»** con tinte y transparencia de notas y calendario, y las opciones de cada widget.

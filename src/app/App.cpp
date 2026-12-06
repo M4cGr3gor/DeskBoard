@@ -355,6 +355,12 @@ void App::importNow(const std::wstring& path) {
   notice(importNotice(plan, imported));
 }
 
+void App::cancelEvent(uint64_t id) {
+  if (!setCancelled(events, id, true)) return;
+  markEventsDirty();
+  if (calendar_) calendar_->eventsChanged();
+}
+
 void App::showAgendaFromNotice() {
   if (!calendar_) toggleCalendar();
   calendar_->openAgendaInFront();

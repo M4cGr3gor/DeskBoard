@@ -13,6 +13,9 @@ namespace {
 constexpr UINT kMenuStyle = 1;  // 1..n: variantes
 constexpr UINT kMenuOption = 10, kMenuOption2 = 11, kMenuOption3 = 12;
 constexpr UINT kMenuSettings = 20, kMenuHide = 21;
+constexpr UINT kMenuCancelEvent = 30;
+constexpr UINT_PTR kPulseTimer = 2;  // latido del próximo evento
+constexpr float kFirstRow = 37.f, kRowStep = 40.f;  // filas del próximo evento (DIP)
 constexpr int kTickSlack = 15;
 
 D2D1_COLOR_F white(float a) { return D2D1::ColorF(1, 1, 1, a); }
@@ -211,17 +214,18 @@ NextEventWindow::NextEventWindow(App& app) : WidgetWindow(app, L"Próximo evento
 Placement& NextEventWindow::place() { return app_.state.settings.nextEvent.place; }
 bool& NextEventWindow::placed() { return app_.state.settings.nextEvent.placed; }
 float NextEventWindow::heightFor(float width) const {
-  return width * (app_.state.settings.nextEvent.count == 3 ? 0.66f : 0.33f);
+  (void)width;  // texto de tamaño fijo: ensanchar solo deja sitio a títulos más largos
+  return app_.state.settings.nextEvent.count == 3 ? 160.f : 80.f;
 }
 
-RectF NextEventWindow::colorDot(float wDip) const {
-  const float u = wDip / 230.f;
+RectF NextEventWindow::colorDot(float) const {
+  const float u = 1.f;
   return {8 * u, 7 * u, 22 * u, 21 * u};
 }
 
 // Dos filas de 8 que tapan el contenido (el alto mínimo del widget no da para más filas).
 std::vector<RectF> NextEventWindow::swatches(float wDip, float hDip) const {
-  const float u = wDip / 230.f, gap = 5 * u, top = colorDot(wDip).b + 4 * u;
+  const float u = 1.f, gap = 5 * u, top = colorDot(wDip).b + 4 * u;
   const float size = std::min((wDip - 16 * u - 7 * gap) / 8, (hDip - top - 6 * u - gap) / 2);
   const float left = (wDip - (8 * size + 7 * gap)) / 2;
   std::vector<RectF> out;
@@ -234,7 +238,7 @@ std::vector<RectF> NextEventWindow::swatches(float wDip, float hDip) const {
 
 void NextEventWindow::draw(Renderer& r, float wDip, float hDip) {
   const Settings& s = app_.state.settings;
-  const float u = wDip / 230.f, pad = 10 * u;
+  const float u = 1.f, pad = 10 * u;  // tamaños fijos en DIP, sea cual sea el ancho
   const RectF a{0, 0, wDip, hDip};
   const float al = Renderer::alphaFor(s);  // la transparencia de las notas y el calendario
   const uint32_t col = s.nextEvent.color;
@@ -256,12 +260,17 @@ void NextEventWindow::draw(Renderer& r, float wDip, float hDip) {
                DWRITE_TEXT_ALIGNMENT_LEADING, false, 12 * u);
     return;
   }
-  SYSTEMTIME now;
-  GetLocalTime(&now);
-  const Date today{now.wYear, now.wMonth, now.wDay};
-  const auto list = nextEvents(app_.events, today, now.wHour * 60 + now.wMinute, static_cast<size_t>(s.nextEvent.count));
+  const Date today = localToday();
+  if (seenDay_ != today) {  // otro día: sus eventos vuelven a avisar
+    seen_.clear();
+    seenDay_ = today;
+  }
+  const auto list = shown();
+  bool anyBlink = false;
+  for (const Event* e : list) anyBlink = anyBlink || blinks(*e);
+  syncPulse(anyBlink);
   r.drawText(list.size() > 1 ? L"Próximos eventos" : L"Próximo evento", {dot.r + 6 * u, 6 * u, wDip - pad, 22 * u},
-             TextStyle::Body, white(0.8f), DWRITE_TEXT_ALIGNMENT_LEADING, false, 12 * u);
+             TextStyle::Body, white(0.85f), DWRITE_TEXT_ALIGNMENT_LEADING, false, 12.5f * u);
   if (list.empty()) {
     r.drawText(L"Sin eventos próximos", {pad, 26 * u, wDip - pad, 48 * u}, TextStyle::Body, white(0.9f),
                DWRITE_TEXT_ALIGNMENT_LEADING, false, 14 * u);
@@ -270,17 +279,23 @@ void NextEventWindow::draw(Renderer& r, float wDip, float hDip) {
   static const wchar_t* kDays[7] = {L"lun", L"mar", L"mié", L"jue", L"vie", L"sáb", L"dom"};
   static const wchar_t* kMonths[12] = {L"ene", L"feb", L"mar", L"abr", L"may", L"jun",
                                        L"jul", L"ago", L"sep", L"oct", L"nov", L"dic"};
-  float y = 24 * u;
+  float y = kFirstRow * u;
   for (const Event* e : list) {
-    r.drawText(e->title, {pad, y, wDip - pad, y + 20 * u}, TextStyle::Body, white(1), DWRITE_TEXT_ALIGNMENT_LEADING,
-               true, 15 * u);
+    if (level_ > 0 && blinks(*e)) {  // destello: la fila se ilumina con el color del widget y vuelve a apagarse
+      const RectF row{5 * u, y - 3 * u, wDip - 5 * u, y + 37 * u};
+      r.fillRounded(row, 6 * u, rgbColor(col, 0.75f * level_));
+      r.fillRounded(row, 6 * u, white(0.22f * level_));
+      r.strokeRounded(row, 6 * u, white(0.95f * level_), 1.5f);
+    }
+    r.drawText(e->title, {pad, y + 1 * u, wDip - pad, y + 19 * u}, TextStyle::Body, white(1), DWRITE_TEXT_ALIGNMENT_LEADING,
+               true, 13 * u);
     std::wstring when = std::wstring(kDays[weekdayMon0(e->date)]) + L" " + std::to_wstring(e->date.d) + L" " +
                         kMonths[(e->date.m - 1) % 12];
     if (e->time >= 0) when += L" · " + formatHm(e->time);
     when += L" · " + relativeDay(e->date, today);
-    r.drawText(when, {pad, y + 20 * u, wDip - pad, y + 36 * u}, TextStyle::Body, white(0.75f),
-               DWRITE_TEXT_ALIGNMENT_LEADING, false, 12 * u);
-    y += 44 * u;
+    r.drawText(when, {pad, y + 19 * u, wDip - pad, y + 35 * u}, TextStyle::Body, white(0.75f),
+               DWRITE_TEXT_ALIGNMENT_LEADING, false, 11 * u);
+    y += kRowStep * u;
   }
 }
 
@@ -309,7 +324,59 @@ void NextEventWindow::onClickAt(float x, float y) {
     paletteOpen_ = false;
     return render();
   }
-  app_.showAgendaFromNotice();  // la lista de todos los eventos
+  // Visto: los eventos de hoy que enseña dejan de latir. Y se abre la lista de todos los eventos.
+  for (const Event* e : shown())
+    if (blinks(*e)) seen_.push_back(e->id);
+  render();
+  app_.showAgendaFromNotice();
+}
+
+std::vector<const Event*> NextEventWindow::shown() const {
+  SYSTEMTIME now;
+  GetLocalTime(&now);
+  return nextEvents(app_.events, {now.wYear, now.wMonth, now.wDay}, now.wHour * 60 + now.wMinute,
+                    static_cast<size_t>(app_.state.settings.nextEvent.count));
+}
+
+int NextEventWindow::rowAt(float yDip) const {
+  const float u = 1.f;
+  const int i = static_cast<int>(std::floor((yDip - (kFirstRow - 3) * u) / (kRowStep * u)));
+  return i >= 0 && i < static_cast<int>(shown().size()) ? i : -1;
+}
+
+bool NextEventWindow::blinks(const Event& e) const {
+  return e.date == seenDay_ && std::find(seen_.begin(), seen_.end(), e.id) == seen_.end();
+}
+
+void NextEventWindow::syncPulse(bool want) {
+  if (want == pulsing_) return;
+  pulsing_ = want;
+  level_ = 0.f;
+  if (want) {
+    pulseStart_ = GetTickCount64();
+    SetTimer(hwnd_, kPulseTimer, kPulseFrameMs, nullptr);
+  } else {
+    KillTimer(hwnd_, kPulseTimer);
+  }
+}
+
+// Un fotograma del destello. Tapado por otras ventanas: no pinta y espera al siguiente destello.
+void NextEventWindow::onTimer(UINT_PTR id) {
+  if (id != kPulseTimer) return;
+  KillTimer(hwnd_, kPulseTimer);
+  if (!pulsing_) return;
+  const uint64_t t = GetTickCount64() - pulseStart_;
+  const float level = pulseLevel(t);
+  if (covered()) {
+    level_ = 0.f;
+    SetTimer(hwnd_, kPulseTimer, static_cast<UINT>(kPulseCycleMs - t % kPulseCycleMs), nullptr);
+    return;
+  }
+  if (level != level_ || level > 0) {  // quieto y apagado: no hace falta repintar
+    level_ = level;
+    render();
+  }
+  if (pulsing_) SetTimer(hwnd_, kPulseTimer, static_cast<UINT>(msToNextPulseFrame(t)), nullptr);
 }
 
 LPCWSTR NextEventWindow::cursorAt(float x, float y) const {
@@ -321,6 +388,21 @@ LPCWSTR NextEventWindow::cursorAt(float x, float y) const {
 }
 
 void NextEventWindow::buildMenu(HMENU m) {
+  menuEvent_ = 0;
+  if (!paletteOpen_) {  // sobre un evento: cancelarlo (sigue en el calendario, tachado, y se puede reactivar allí)
+    POINT p;
+    GetCursorPos(&p);
+    ScreenToClient(hwnd_, &p);
+    const int i = rowAt(p.y / scale());
+    if (i >= 0) {
+      const Event* e = shown()[static_cast<size_t>(i)];
+      menuEvent_ = e->id;
+      std::wstring title = e->title.size() > 40 ? e->title.substr(0, 39) + L"…" : e->title;
+      for (size_t k = 0; (k = title.find(L'&', k)) != std::wstring::npos; k += 2) title.insert(k, 1, L'&');  // literal
+      AppendMenuW(m, MF_STRING, kMenuCancelEvent, (L"Cancelar «" + title + L"»").c_str());
+      AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    }
+  }
   const int c = app_.state.settings.nextEvent.count;
   addChoice(m, kMenuOption, c == 1, L"Mostrar 1 evento");
   addChoice(m, kMenuOption2, c == 3, L"Mostrar 3 eventos");
@@ -329,6 +411,7 @@ void NextEventWindow::buildMenu(HMENU m) {
 }
 
 void NextEventWindow::onMenu(UINT id) {
+  if (id == kMenuCancelEvent) return app_.cancelEvent(menuEvent_);
   if (id == kMenuHide) return app_.requestToggleWidget(WidgetTab::NextEvent);
   app_.state.settings.nextEvent.count = id == kMenuOption2 ? 3 : 1;
   app_.widgetSettingsChanged();

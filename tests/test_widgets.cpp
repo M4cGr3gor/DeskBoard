@@ -74,6 +74,17 @@ TEST(proximos_eventos) {
   CHECK_EQ(minutesToNextChange(s, {2026, 12, 5}, 21 * 60), 3 * 60);  // medianoche
 }
 
+TEST(pulso_del_evento_de_hoy) {
+  CHECK(pulseLevel(0) == 0.f);                                        // empieza apagado
+  CHECK(pulseLevel(kPulseOnMs / 2) > 0.99f);                          // brillo máximo a mitad del destello
+  CHECK(pulseLevel(kPulseOnMs) == 0.f && pulseLevel(2500) == 0.f);    // quieto el resto del ciclo
+  CHECK(pulseLevel(kPulseCycleMs + kPulseOnMs / 2) > 0.99f);          // se repite
+  CHECK_EQ(msToNextPulseFrame(0), kPulseFrameMs);                     // durante el destello: fotogramas
+  CHECK_EQ(msToNextPulseFrame(kPulseOnMs - 20), 20);                  // el último cae justo al apagarse
+  CHECK_EQ(msToNextPulseFrame(kPulseOnMs), kPulseCycleMs - kPulseOnMs);  // quieto: espera al siguiente
+  CHECK_EQ(msToNextPulseFrame(2 * kPulseCycleMs - 100), 100);
+}
+
 TEST(fuentes_disponibles) {
   CHECK(kFontChoices.size() >= 6);
   CHECK(fontIndex(L"Bahnschrift Light") >= 0 && fontIndex(L"No existe") == -1);

@@ -76,6 +76,7 @@ class App {
   // exceptWindow: la ventana que se mueve (calendario o widget), que no cuenta.
   SnapOffset snapOffset(const SnapRect& moving, uint64_t exceptBook, HWND exceptWindow);
   void showAgendaFromNotice();  // clic en una notificación: calendario con todos los eventos, delante
+  void cancelEvent(uint64_t id);  // desde el próximo evento: tachado en el calendario, sin avisos; se guarda
   void requestToggleCalendar();       // desde la propia ventana del calendario: se hace fuera de su mensaje
   void calendarMoved(const RECT& px, int wDip, int hDip);  // fin del arrastre o del redimensionado
 
