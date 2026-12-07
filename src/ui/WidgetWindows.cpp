@@ -89,7 +89,9 @@ void DateWindow::onMenu(UINT id) {
 
 // ---------- Monitor del sistema ----------
 
-MonitorWindow::MonitorWindow(App& app) : WidgetWindow(app, L"Monitor del sistema") {
+constexpr ULONGLONG kProcessesEveryMs = 5000;
+
+MonitorWindow::MonitorWindow(App& app) : WidgetWindow(app, L"Monitor del sistema"), tip_(app.inst) {
   last_ = stats_.sample(app_.state.settings.monitor.drives);  // primera lectura: base para la siguiente
   syncVolume();
 }
@@ -109,7 +111,8 @@ float MonitorWindow::minWidth() const { return style() == MonitorStyle::Line ? 2
 float MonitorWindow::maxWidth() const { return style() == MonitorStyle::Line ? 1000.f : 620.f; }
 
 float MonitorWindow::heightFor(float width) const {
-  float h = monitorHeight(style(), width, app_.state.settings.monitor.drives.size());
+  const MonitorSettings& m = app_.state.settings.monitor;
+  float h = monitorHeight(style(), width, m.drives.size(), m.processes);
   if (style() == MonitorStyle::Full && volume_) h += width * 30.f / 260.f;  // fila del volumen
   return h;
 }
@@ -138,7 +141,22 @@ int MonitorWindow::msToNextTick() const { return app_.state.settings.monitor.int
 
 void MonitorWindow::onTick() {
   syncVolume();
-  last_ = stats_.sample(app_.state.settings.monitor.drives);
+  // Los procesos, cada 5 s como mucho aunque el monitor vaya a 1 o 2 s: medirlos cuesta tanto como todo lo demás.
+  const MonitorSettings& m = app_.state.settings.monitor;
+  const ULONGLONG now = GetTickCount64();
+  const bool due = m.processes && (procAt_ == 0 || now - procAt_ >= kProcessesEveryMs - 500);
+  last_ = stats_.sample(m.drives, due);
+  if (due) {
+    top_ = last_.top;
+    procAt_ = now;
+  } else if (!m.processes && procAt_) {
+    top_ = {};
+    procAt_ = 0;
+    stats_.forgetProcesses();
+  }
+  last_.top = top_;
+  if (!wantsHover()) onHoverEnd();  // opción apagada o estilo "Una línea"
+  else if (due && tip_.visible()) showTip();  // el popup sigue a la fila: datos nuevos
   hist_.cpu.push(static_cast<float>(last_.cpu));
   hist_.mem.push(static_cast<float>(last_.mem));
   hist_.disk.push(static_cast<float>(std::max(0, last_.disk)));
@@ -152,6 +170,7 @@ void MonitorWindow::draw(Renderer& r, float wDip, float hDip) {
   look.face = glassFor(m.color);
   look.alpha = 1.f - std::clamp(m.transparency, 0, 100) / 100.f;
   look.background = m.background;
+  look.processes = m.processes;
   if (volume_) {
     look.volume = volume_->hasDevice() ? volume_->level() : 0;
     look.muted = volume_->muted();
@@ -162,7 +181,7 @@ void MonitorWindow::draw(Renderer& r, float wDip, float hDip) {
 
 bool MonitorWindow::onVolumeBar(float x, float y) const {
   if (!volume_ || !volume_->hasDevice()) return false;
-  const RectF bar = monitorVolumeBar({0, 0, widthDip_, heightFor(widthDip_)});
+  const RectF bar = monitorVolumeBar({0, 0, widthDip_, heightFor(widthDip_)}, app_.state.settings.monitor.processes);
   return y >= bar.t - 9 && y <= bar.b + 9 && x >= bar.l - 8 && x <= bar.r + 8;
 }
 
@@ -175,11 +194,65 @@ bool MonitorWindow::beginDragAt(float x, float y) {
 
 void MonitorWindow::dragTo(float x, float) {
   if (!volume_) return;
-  const RectF bar = monitorVolumeBar({0, 0, widthDip_, heightFor(widthDip_)});
+  const RectF bar = monitorVolumeBar({0, 0, widthDip_, heightFor(widthDip_)}, app_.state.settings.monitor.processes);
   volume_->setLevel(static_cast<int>(std::lround((x - bar.l) / bar.width() * 100)));
 }
 
 LPCWSTR MonitorWindow::cursorAt(float x, float y) const { return onVolumeBar(x, y) ? IDC_HAND : nullptr; }
+
+bool MonitorWindow::wantsHover() const {
+  return app_.state.settings.monitor.processes && style() != MonitorStyle::Line;
+}
+
+const ProcessUsage* MonitorWindow::processAt(float x, float y, int& list, int& row) const {
+  const MonitorSettings& m = app_.state.settings.monitor;
+  if (!wantsHover() ||
+      !monitorProcessAt(style(), {0, 0, widthDip_, heightFor(widthDip_)}, m.drives.size(), x, y, list, row))
+    return nullptr;
+  const std::vector<ProcessUsage>& v = list == 0 ? top_.cpu : top_.mem;
+  return row < static_cast<int>(v.size()) ? &v[static_cast<size_t>(row)] : nullptr;
+}
+
+void MonitorWindow::onHover(float x, float y) {
+  int list = -1, row = -1;
+  if (!processAt(x, y, list, row)) return;
+  tipList_ = list;
+  tipRow_ = row;
+  GetCursorPos(&tipCursor_);
+  showTip();
+}
+
+void MonitorWindow::onHoverMove(float x, float y) {
+  if (!tip_.visible()) return;
+  int list = -1, row = -1;
+  if (!processAt(x, y, list, row) || list != tipList_ || row != tipRow_) onHoverEnd();
+}
+
+void MonitorWindow::onHoverEnd() {
+  tip_.hide();
+  tipList_ = tipRow_ = -1;
+}
+
+void MonitorWindow::showTip() {
+  const std::vector<ProcessUsage>& v = tipList_ == 0 ? top_.cpu : top_.mem;
+  if (tipRow_ < 0 || tipRow_ >= static_cast<int>(v.size())) return onHoverEnd();
+  const ProcessUsage& p = v[static_cast<size_t>(tipRow_)];
+  if (p.pid != detailsPid_ || p.fullName != detailsName_) {  // solo al cambiar de proceso
+    details_ = SystemStats::processDetails(p.pid, p.fullName);
+    detailsPid_ = p.pid;
+    detailsName_ = p.fullName;
+  }
+  std::vector<std::wstring> lines{p.fullName};
+  if (!details_.description.empty() && details_.description != p.name) lines.push_back(details_.description);
+  if (!details_.path.empty()) lines.push_back(details_.path);
+  std::wstring use = L"CPU " + formatCpuTenths(p.cpuTenths) + L" · Memoria " + formatMemory(p.mem);
+  const std::wstring share = memoryPercent(p.mem, last_.memTotal);
+  if (!share.empty()) use += L" (" + share + L")";
+  lines.push_back(use);
+  lines.push_back(p.count > 1 ? std::to_wstring(p.count) + L" procesos con este nombre (sumados)"
+                              : L"PID " + std::to_wstring(p.pid));
+  tip_.show(lines, tipCursor_);
+}
 
 void MonitorWindow::buildMenu(HMENU m) {
   const MonitorSettings& s = app_.state.settings.monitor;
@@ -189,10 +262,9 @@ void MonitorWindow::buildMenu(HMENU m) {
   addChoice(m, kMenuOption, s.interval == 1, L"Actualizar cada segundo");
   addChoice(m, kMenuOption2, s.interval == 2, L"Actualizar cada 2 segundos");
   addChoice(m, kMenuOption3, s.interval == 5, L"Actualizar cada 5 segundos");
-  if (style() == MonitorStyle::Full) {
-    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-    addChoice(m, kMenuOption3 + 1, s.volume, L"Mostrar el volumen");
-  }
+  AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+  if (style() == MonitorStyle::Full) addChoice(m, kMenuOption3 + 1, s.volume, L"Mostrar el volumen");
+  addChoice(m, kMenuOption3 + 2, s.processes, L"Mostrar procesos");
   addCommon(m, L"Ocultar monitor");
 }
 
@@ -203,6 +275,7 @@ void MonitorWindow::onMenu(UINT id) {
   else if (id == kMenuOption2) s.interval = 2;
   else if (id == kMenuOption3) s.interval = 5;
   else if (id == kMenuOption3 + 1) s.volume = !s.volume;
+  else if (id == kMenuOption3 + 2) s.processes = !s.processes;
   else if (id == kMenuSettings) return app_.openWidgetSettings(WidgetTab::Monitor);
   else if (id == kMenuHide) return app_.requestToggleWidget(WidgetTab::Monitor);
   app_.widgetSettingsChanged();

@@ -209,6 +209,7 @@ LRESULT WidgetWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
     case WM_MOUSEACTIVATE:
       return MA_NOACTIVATE;  // no recibe teclado: no se queda con el foco
     case WM_LBUTTONDOWN: {
+      onHoverEnd();
       pressClient_ = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
       pressed_ = true;
       moving_ = resizing_ = false;
@@ -223,7 +224,14 @@ LRESULT WidgetWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
       return 0;
     }
     case WM_MOUSEMOVE: {
-      if (!pressed_) return 0;
+      if (!pressed_) {
+        if (wantsHover()) {
+          TRACKMOUSEEVENT t{sizeof t, TME_HOVER | TME_LEAVE, hwnd_, HOVER_DEFAULT};
+          TrackMouseEvent(&t);
+          onHoverMove(GET_X_LPARAM(lp) / scale(), GET_Y_LPARAM(lp) / scale());
+        }
+        return 0;
+      }
       if (ownDrag_) {
         dragTo(GET_X_LPARAM(lp) / scale(), GET_Y_LPARAM(lp) / scale());
         return 0;
@@ -250,6 +258,12 @@ LRESULT WidgetWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
       }
       return 0;
     }
+    case WM_MOUSEHOVER:
+      if (!pressed_ && wantsHover()) onHover(GET_X_LPARAM(lp) / scale(), GET_Y_LPARAM(lp) / scale());
+      return 0;
+    case WM_MOUSELEAVE:
+      onHoverEnd();
+      return 0;
     case WM_LBUTTONUP:
       if (pressed_) ReleaseCapture();  // WM_CAPTURECHANGED termina el gesto
       return 0;
@@ -261,6 +275,7 @@ LRESULT WidgetWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
       if (pressed_) finishGesture();
       return 0;
     case WM_RBUTTONUP:
+      onHoverEnd();
       showMenu();
       return 0;
     case WM_SETCURSOR: {

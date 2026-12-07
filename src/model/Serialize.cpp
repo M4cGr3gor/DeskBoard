@@ -197,6 +197,8 @@ std::string serialize(const AppState& s) {
     o += L",";
     flag(o, L"volume", m.volume);
     o += L",";
+    flag(o, L"processes", m.processes);
+    o += L",";
     str(o, L"color", colorToString(m.color));
     o += L",";
     num(o, L"transparency", m.transparency);
@@ -352,6 +354,7 @@ std::optional<AppState> deserialize(std::string_view utf8) {
       const int interval = static_cast<int>(getNum(*mj, L"interval", 5));
       if (interval == 1 || interval == 2 || interval == 5) m.interval = interval;
       m.volume = getBool(*mj, L"volume", false);
+      m.processes = getBool(*mj, L"processes", false);
       const uint32_t color = colorFromString(getStr(*mj, L"color", L""), m.color);
       if (isWidgetColor(color)) m.color = color;
       m.transparency = std::clamp(static_cast<int>(getNum(*mj, L"transparency", 0)), 0, 100);

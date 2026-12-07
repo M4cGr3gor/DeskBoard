@@ -33,7 +33,11 @@ struct MonitorLook {
   int volume = -1;           // 0..100; -1: sin volumen
   bool muted = false;
   bool noAudio = false;      // sin altavoz ni auriculares
+  bool processes = false;    // listas de los procesos que más gastan (los datos van en SystemSample::top)
 };
 void drawMonitor(Renderer&, const MonitorLook&, const SystemSample&, const MonitorHistories&, const RectF& area);
 // Barra del volumen (variante completa), en las mismas coordenadas que drawMonitor.
-RectF monitorVolumeBar(const RectF& area);
+RectF monitorVolumeBar(const RectF& area, bool processes);
+// Fila de las listas de procesos bajo (x, y), con la misma geometría que drawMonitor: list 0 "Más CPU", 1 "Más
+// memoria"; row 0..2 (puede no tener proceso). false si no hay ninguna (o el estilo es "Una línea").
+bool monitorProcessAt(MonitorStyle, const RectF& area, size_t drives, float x, float y, int& list, int& row);

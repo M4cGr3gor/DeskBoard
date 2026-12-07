@@ -20,7 +20,7 @@
 namespace {
 
 constexpr float kW = 350.f, kL = 16.f, kR = kW - 16.f;
-constexpr float kHeights[4] = {236.f, 560.f, 380.f, 498.f};  // alto de cada pestaña
+constexpr float kHeights[4] = {236.f, 560.f, 380.f, 528.f};  // alto de cada pestaña
 constexpr uint32_t kSheet = 0x6B7A8C;      // pizarra
 constexpr uint32_t kThumbBack = 0x3A4656;  // fondo de las miniaturas
 constexpr uint32_t kAccent = 0x5D9AD6;     // interruptor encendido
@@ -74,7 +74,8 @@ namespace dateRows {
 constexpr float thumbs = 94, format = 166, time = 198, font = 228, color = 312;
 }
 namespace monitorRows {
-constexpr float thumbs = 94, interval = 230, volume = 262, background = 292, drives = 322, color = 374, slider = 472;
+constexpr float thumbs = 94, interval = 230, volume = 262, processes = 292, background = 322, drives = 352, color = 404,
+                slider = 502;
 }
 namespace notesRows {
 constexpr float tint = 108, transparency = 170, snap = 200;
@@ -82,8 +83,14 @@ constexpr float tint = 108, transparency = 170, snap = 200;
 
 // Datos de muestra para las miniaturas del monitor (no se mide nada para pintarlas).
 const SystemSample& demoSample() {
-  static const SystemSample s{23, 45, 3'650'000'000ull, 8'480'000'000ull, 4, 600'000, 20'000,
-                              {{L'C', 41'661'041'664ull, 126'700'000'000ull}}};
+  static const SystemSample s = [] {
+    SystemSample d{23, 45, 3'650'000'000ull, 8'480'000'000ull, 4, 600'000, 20'000,
+                   {{L'C', 41'661'041'664ull, 126'700'000'000ull}}};
+    d.processes = true;
+    d.top.cpu = {{L"chrome", 62, 0}, {L"Code", 31, 0}, {L"explorer", 9, 0}};
+    d.top.mem = {{L"chrome", 0, 1'250'000'000ull}, {L"Code", 0, 860'000'000ull}, {L"Teams", 0, 430'000'000ull}};
+    return d;
+  }();
   return s;
 }
 const MonitorHistories& demoHistories() {
@@ -407,6 +414,7 @@ void WidgetSettingsWindow::onClick(float x, float y) {
         return void((m.interval = i == 0 ? 1 : i == 1 ? 2 : 5, changed()));
       if (toggleAt(monitorRows::volume).contains(x, y) && m.style == static_cast<int>(MonitorStyle::Full))
         return void((m.volume = !m.volume, changed()));
+      if (toggleAt(monitorRows::processes).contains(x, y)) return void((m.processes = !m.processes, changed()));
       if (toggleAt(monitorRows::background).contains(x, y)) return void((m.background = !m.background, changed()));
       const std::wstring letters = driveChoices(m.drives);
       for (size_t i = 0; i < letters.size(); ++i)
@@ -578,10 +586,11 @@ void WidgetSettingsWindow::paintMonitorTab() {
     look.style = static_cast<MonitorStyle>(i);
     look.face = glassColor(m.color, kThumbBack, tint);
     look.background = m.background;
+    look.processes = m.processes;
     if (look.style == MonitorStyle::Line || !m.background)  // sin fondo propio: un fondo oscuro para verse
       r.fillRounded({t.l + 3, t.t + 3, t.r - 3, t.b - 3}, 4.f, rgbColor(kThumbBack, 1.f));
     drawMonitor(r, look, demoSample(), demoHistories(),
-                fit({t.l + 6, t.t + 6, t.r - 6, t.b - 6}, 100.f / monitorHeight(look.style, 100.f)));
+                fit({t.l + 6, t.t + 6, t.r - 6, t.b - 6}, 100.f / monitorHeight(look.style, 100.f, 1, m.processes)));
   }
   const wchar_t* intervals[3] = {L"1 s", L"2 s", L"5 s"};
   rowLabel(r, L"Actualizar cada", monitorRows::interval, segPart(monitorRows::interval, 0, 3, 44).l - 4);
@@ -590,6 +599,8 @@ void WidgetSettingsWindow::paintMonitorTab() {
   rowLabel(r, full ? L"Mostrar el volumen" : L"Mostrar el volumen (solo completo)", monitorRows::volume,
            toggleAt(0).l - 4, full ? 1.f : 0.5f);
   toggle(r, monitorRows::volume, m.volume, full ? 1.f : 0.4f);
+  rowLabel(r, L"Mostrar procesos (CPU y memoria)", monitorRows::processes, toggleAt(0).l - 4);
+  toggle(r, monitorRows::processes, m.processes, 1.f);
   rowLabel(r, L"Mostrar fondo", monitorRows::background, toggleAt(0).l - 4);
   toggle(r, monitorRows::background, m.background, 1.f);
   const std::wstring all = driveChoices(m.drives);

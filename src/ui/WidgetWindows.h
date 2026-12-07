@@ -5,6 +5,7 @@
 
 #include "platform/AudioVolume.h"
 #include "platform/SystemStats.h"
+#include "ui/TipWindow.h"
 #include "ui/WidgetPainters.h"
 #include "ui/WidgetWindow.h"
 
@@ -51,14 +52,28 @@ class MonitorWindow : public WidgetWindow {
   bool beginDragAt(float xDip, float yDip) override;
   void dragTo(float xDip, float yDip) override;
   LPCWSTR cursorAt(float xDip, float yDip) const override;
+  bool wantsHover() const override;
+  void onHover(float xDip, float yDip) override;
+  void onHoverMove(float xDip, float yDip) override;
+  void onHoverEnd() override;
 
  private:
   MonitorStyle style() const;
+  const ProcessUsage* processAt(float xDip, float yDip, int& list, int& row) const;
+  void showTip();  // el popup del proceso de la fila tipList_/tipRow_, con los datos de ahora
   bool onVolumeBar(float xDip, float yDip) const;
   void syncVolume();  // crea o suelta el acceso al audio según la variante y la opción
 
   SystemStats stats_;
   SystemSample last_;
+  TopProcesses top_;          // la última medida de procesos (se repite en los tics entre medidas)
+  ULONGLONG procAt_ = 0;      // cuándo se midieron (0: nunca o con la opción apagada)
+  TipWindow tip_;             // popup de un proceso (solo existe la ventana mientras se ve)
+  int tipList_ = -1, tipRow_ = -1;
+  POINT tipCursor_{};
+  uint32_t detailsPid_ = 0;
+  std::wstring detailsName_;   // ruta y descripción del último proceso del popup (no se piden en cada medida)
+  ProcessDetails details_;
   MonitorHistories hist_;
   std::unique_ptr<AudioVolume> volume_;
 };

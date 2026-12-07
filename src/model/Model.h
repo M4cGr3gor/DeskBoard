@@ -88,6 +88,7 @@ struct MonitorSettings {
   int style = 0;
   int interval = 5;  // 5 s: el dibujo se suelta entre medida y medida (~4 MB)
   bool volume = false;  // carga el audio de Windows: apagado de entrada
+  bool processes = false;  // los 3 procesos que más CPU y memoria gastan: apagado de entrada (cuesta medirlos)
   uint32_t color = 0x85B7EB;
   int transparency = 0;   // solo del fondo: textos y gráficas siempre opacos
   bool background = true; // sin fondo: solo textos y gráficas, con sombra

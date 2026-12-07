@@ -49,6 +49,11 @@ class WidgetWindow {
   virtual void dragTo(float /*xDip*/, float /*yDip*/) {}
   virtual LPCWSTR cursorAt(float /*xDip*/, float /*yDip*/) const { return nullptr; }  // nullptr: el de mover
   virtual void onTimer(UINT_PTR /*id*/) {}  // temporizadores propios (ids desde 2; el 1 es el tic)
+  // Ratón quieto encima (WM_MOUSEHOVER, ~0,4 s), moviéndose sin botón, y fuera (o un clic o el menú: se acabó).
+  virtual bool wantsHover() const { return false; }
+  virtual void onHover(float /*xDip*/, float /*yDip*/) {}
+  virtual void onHoverMove(float /*xDip*/, float /*yDip*/) {}
+  virtual void onHoverEnd() {}
 
   uint32_t glassFor(uint32_t color) const;  // color del cristal: el color sobre el fondo de pantalla de detrás
   float scale() const { return dpi_ / 96.f; }

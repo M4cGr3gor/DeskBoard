@@ -43,8 +43,45 @@ class History {
   std::array<float, kHistory> v_{};
   size_t head_ = 0, n_ = 0;
 };
-// Alto según cuántas unidades se muestran (el diseño base trae una: C:).
-float monitorHeight(MonitorStyle, float width, size_t drives = 1);
+// Alto según cuántas unidades se muestran (el diseño base trae una: C:) y si se ven los procesos.
+float monitorHeight(MonitorStyle, float width, size_t drives = 1, bool processes = false);
+// Lo que añaden las listas de procesos (0 en la variante de una línea), en DIPs.
+float monitorProcessesHeight(MonitorStyle, float width);
+
+// Procesos que más CPU y memoria gastan. Una medida de Windows (pid, cuándo se creó, tiempo de CPU acumulado en
+// unidades de 100 ns y memoria privada en uso, la columna «Memoria» del Administrador de tareas).
+struct ProcessSnapshot {
+  uint32_t pid = 0;
+  uint64_t created = 0;
+  uint64_t cpuTime = 0;
+  uint64_t mem = 0;
+  std::wstring_view name;  // "chrome.exe"; apunta a la respuesta de Windows, que vive mientras se calcula
+};
+struct ProcessTime {  // lo que se guarda de una medida para la siguiente
+  uint32_t pid = 0;
+  uint64_t created = 0;
+  uint64_t cpuTime = 0;
+};
+struct ProcessUsage {
+  std::wstring name;   // sin ".exe"
+  int cpuTenths = -1;  // décimas de % del equipo entero (0..1000); -1: aún sin medida anterior
+  uint64_t mem = 0;    // bytes
+  std::wstring fullName;  // "chrome.exe" (para el popup)
+  int count = 1;          // procesos con ese nombre que se han sumado
+  uint32_t pid = 0;       // uno de ellos (para leer su ruta y descripción en el popup)
+};
+struct TopProcesses {
+  std::vector<ProcessUsage> cpu, mem;  // de más a menos; vacías si aún no hay datos
+};
+// Agrupa por nombre (sin mayúsculas ni ".exe") y saca los `n` que más gastan. prev: la medida anterior ordenada por
+// pid (vacía si no la hay); totalDelta: tiempo de CPU de todo el equipo entre las dos medidas (todos los núcleos).
+// Sin medida anterior no hay lista de CPU. Fuera: el proceso inactivo (pid 0) y los internos de Windows.
+TopProcesses topProcesses(const std::vector<ProcessTime>& prev, const std::vector<ProcessSnapshot>& cur,
+                          uint64_t totalDelta, size_t n);
+std::vector<ProcessTime> processTimes(const std::vector<ProcessSnapshot>&);  // ordenados por pid
+std::wstring formatCpuTenths(int tenths);                  // "30 %", "2,4 %", "<0,1 %"; "—" si es -1
+std::wstring formatMemory(uint64_t bytes);                 // "820 MB", "1,2 GB"
+std::wstring memoryPercent(uint64_t bytes, uint64_t total);  // "8 %", "<1 %"; "" sin total
 // Letras de unidad válidas (A-Z), en mayúsculas, sin repetir y en orden.
 std::wstring normalizeDrives(const std::wstring& letters);
 

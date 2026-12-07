@@ -210,8 +210,115 @@ void drawDate(Renderer& r, const DateLook& k, const RectF& a, const SYSTEMTIME& 
   }
 }
 
-RectF monitorVolumeBar(const RectF& a) {
-  const float u = a.width() / 260.f, y = a.t + 124 * u;
+// ---- Procesos ----
+// Bloque: una raya, la cabecera ("Más CPU") y tres filas; medidas en unidades del widget.
+constexpr float kProcGap = 5, kProcHead = 14, kProcRow = 17;
+constexpr float kProcBlock = kProcGap + kProcHead + 3 * kProcRow;
+
+// Texto alineado a la derecha de `box` con un solo diseño de texto (se mide y se pinta con el mismo). Devuelve lo
+// que ocupa a lo ancho, para dejar el resto al nombre.
+float rightText(Renderer& r, const std::wstring& text, const RectF& box, float size, float alpha) {
+  auto l = r.makeLayout(text, TextStyle::Body, box.width(), box.height());
+  if (!l) return 0.f;
+  l->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+  l->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
+  l->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+  l->SetFontSize(size, {0, static_cast<UINT32>(text.size())});
+  if (g_textShadow) {
+    const float d = std::max(1.f, size * 0.08f);
+    r.drawLayout(l.Get(), box.l + d, box.t + d, D2D1::ColorF(0, 0, 0, 0.5f));
+  }
+  r.drawLayout(l.Get(), box.l, box.t, white(alpha));
+  DWRITE_TEXT_METRICS m{};
+  return SUCCEEDED(l->GetMetrics(&m)) ? m.widthIncludingTrailingWhitespace : 0.f;
+}
+
+// Una lista: cabecera y hasta tres filas con el nombre a la izquierda (cortado con "…") y la cifra a la derecha.
+// Sin datos (la CPU necesita dos medidas): "—".
+void processList(Renderer& r, const wchar_t* title, const std::vector<ProcessUsage>& rows, bool cpu,
+                 uint64_t memTotal, const RectF& box, float u, float fs, float ta) {
+  label(r, title, {box.l, box.t, box.r, box.t + kProcHead * u}, fs * 0.85f, 0.7f * ta);
+  if (rows.empty()) {
+    label(r, L"—", {box.l, box.t + kProcHead * u, box.r, box.t + (kProcHead + kProcRow) * u}, fs * 0.92f, 0.6f * ta);
+    return;
+  }
+  for (size_t i = 0; i < rows.size() && i < 3; ++i) {
+    const ProcessUsage& p = rows[i];
+    std::wstring value = cpu ? formatCpuTenths(p.cpuTenths) : formatMemory(p.mem);
+    if (!cpu) {
+      const std::wstring share = memoryPercent(p.mem, memTotal);
+      if (!share.empty()) value += L" · " + share;
+    }
+    const float y = box.t + (kProcHead + kProcRow * static_cast<float>(i)) * u, vs = fs * 0.88f;
+    const float vw = rightText(r, value, {box.l, y, box.r, y + kProcRow * u}, vs, 0.85f * ta);
+    label(r, p.name, {box.l, y, std::max(box.l, box.r - vw - 6 * u), y + kProcRow * u}, fs * 0.92f, ta);
+  }
+}
+
+// Las dos listas: lado a lado (sideBySide) o una debajo de otra. Devuelve dónde termina el bloque.
+float processBlock(Renderer& r, const SystemSample& s, float l, float rr, float top, float u, float fs, float ta,
+                   bool sideBySide) {
+  r.fillRect({l, top + 2 * u, rr, top + 2 * u + 1.f}, white(0.2f * ta));
+  const float y = top + kProcGap * u;
+  if (sideBySide) {
+    const float mid = (l + rr) / 2, gap = 6 * u;
+    processList(r, L"Más CPU", s.top.cpu, true, s.memTotal, {l, y, mid - gap, y + (kProcHead + 3 * kProcRow) * u}, u, fs,
+                ta);
+    processList(r, L"Más memoria", s.top.mem, false, s.memTotal, {mid + gap, y, rr, y + (kProcHead + 3 * kProcRow) * u},
+                u, fs, ta);
+    return top + kProcBlock * u;
+  }
+  const float list = (kProcHead + 3 * kProcRow) * u;
+  processList(r, L"Más CPU", s.top.cpu, true, s.memTotal, {l, y, rr, y + list}, u, fs, ta);
+  processList(r, L"Más memoria", s.top.mem, false, s.memTotal, {l, y + list + 4 * u, rr, y + 2 * list + 4 * u}, u, fs,
+              ta);
+  return y + 2 * list + 4 * u;
+}
+
+// Dónde va el bloque de procesos en cada estilo (lo comparten el dibujo y monitorProcessAt).
+struct ProcPlace {
+  float l, r, top, u;
+  bool sideBySide;
+};
+ProcPlace procPlace(MonitorStyle style, const RectF& a, size_t drives) {
+  const float u = a.width() / (style == MonitorStyle::Full ? 260.f : 230.f), pad = 10 * u;
+  switch (style) {
+    case MonitorStyle::Full: return {a.l + pad, a.r - pad, a.t + 110 * u, u, true};
+    case MonitorStyle::Bars:  // bajo las barras de CPU, memoria y una por unidad
+      return {a.l + pad, a.r - pad, a.t + pad + 28 * u * static_cast<float>(2 + drives) - 4 * u, u, false};
+    default:  // anillos: bajo los anillos, que miden lo mismo con o sin procesos
+      return {a.l + pad, a.r - pad, a.t + monitorHeight(MonitorStyle::Rings, a.width()) - 4 * u, u, true};
+  }
+}
+
+float drawProcesses(Renderer& r, const MonitorLook& k, const SystemSample& s, const RectF& a, float u, float fs,
+                    float ta) {
+  const ProcPlace p = procPlace(k.style, a, s.drives.size());
+  return processBlock(r, s, p.l, p.r, p.top, u, fs, ta, p.sideBySide);
+}
+
+bool monitorProcessAt(MonitorStyle style, const RectF& a, size_t drives, float x, float y, int& list, int& row) {
+  if (style == MonitorStyle::Line) return false;
+  const ProcPlace p = procPlace(style, a, drives);
+  const float u = p.u, y0 = p.top + kProcGap * u, listH = (kProcHead + 3 * kProcRow) * u;
+  if (x < p.l || x > p.r) return false;
+  float rowsTop;
+  if (p.sideBySide) {
+    const float mid = (p.l + p.r) / 2, gap = 6 * u;
+    if (x > mid - gap && x < mid + gap) return false;
+    list = x < mid ? 0 : 1;
+    rowsTop = y0 + kProcHead * u;
+  } else {
+    list = y < y0 + listH + 2 * u ? 0 : 1;
+    rowsTop = y0 + kProcHead * u + (list == 1 ? listH + 4 * u : 0.f);
+  }
+  if (y < rowsTop) return false;
+  row = static_cast<int>((y - rowsTop) / (kProcRow * u));
+  return row >= 0 && row < 3;
+}
+
+RectF monitorVolumeBar(const RectF& a, bool processes) {
+  const float u = a.width() / 260.f, y = a.t + 124 * u + (processes ? kProcBlock * u : 0.f);
   return {a.l + 30 * u, y, a.r - 52 * u, y + 6 * u};  // a la derecha cabe "100"
 }
 
@@ -224,6 +331,10 @@ void drawMonitor(Renderer& r, const MonitorLook& k, const SystemSample& s, const
     for (const DriveSpace& d : s.drives)
       text += L" · " + driveName(d) + L" " + (d.total ? formatGb(d.free) + L" libres" : std::wstring(L"—"));
     text += L" · ↓" + formatRate(s.netDown);
+    if (k.processes) {  // solo el primero de cada lista
+      if (!s.top.cpu.empty()) text += L" · CPU: " + s.top.cpu[0].name + L" " + formatCpuTenths(s.top.cpu[0].cpuTenths);
+      if (!s.top.mem.empty()) text += L" · RAM: " + s.top.mem[0].name + L" " + formatMemory(s.top.mem[0].mem);
+    }
     textLine(r, text, a, a.height() * 0.62f, L"Segoe UI", 0.5f, DWRITE_TEXT_ALIGNMENT_CENTER, white(1), true);
     return;
   }
@@ -262,8 +373,9 @@ void drawMonitor(Renderer& r, const MonitorLook& k, const SystemSample& s, const
         graph(r, *cells[i].h, {x, y + 18 * u, x + cw, y + 48 * u}, cells[i].maxV, cells[i].color, ta);
       }
       float y = a.t + 118 * u;
+      if (k.processes) y = drawProcesses(r, k, s, a, u, fs, ta) + 8 * u;
       if (k.volume >= 0) {
-        const RectF vb = monitorVolumeBar(a);
+        const RectF vb = monitorVolumeBar(a, k.processes);
         const float cy = (vb.t + vb.b) / 2, sx = a.l + pad + 2 * u;
         r.fillRect({sx, cy - 2 * u, sx + 3.5f * u, cy + 2 * u}, white(ta));  // altavoz pequeño
         r.drawLine(sx + 3.5f * u, cy - 2 * u, sx + 7.5f * u, cy - 5.5f * u, 1.2f * u, white(ta));
@@ -310,6 +422,7 @@ void drawMonitor(Renderer& r, const MonitorLook& k, const SystemSample& s, const
         bar(r, {a.l + pad, y + 18 * u, a.r - pad, y + 23 * u}, row.p, row.color, ta);
         y += 28 * u;
       }
+      if (k.processes) y = drawProcesses(r, k, s, a, u, fs, ta) + 4 * u;
       label(r, L"Red ↓" + formatRate(s.netDown) + L"  ↑" + formatRate(s.netUp), {a.l + pad, y + 2 * u, a.r - pad, y + 20 * u},
             fs, 0.85f * ta);
       break;
@@ -323,15 +436,18 @@ void drawMonitor(Renderer& r, const MonitorLook& k, const SystemSample& s, const
       std::vector<Ring> rs = {{L"CPU", static_cast<float>(s.cpu), kCpuColor},
                               {L"RAM", static_cast<float>(s.mem), kMemColor}};
       for (const DriveSpace& d : s.drives) rs.push_back({driveName(d), diskUsed(d), kDiskColor});  // un anillo por unidad
-      const float slot = a.width() / static_cast<float>(rs.size()), rad = std::min(slot, a.height() * 0.8f) * 0.32f;
+      // Medidas sobre el alto de los anillos solos: las listas de procesos van debajo, sin moverlos.
+      const float ringsH = monitorHeight(MonitorStyle::Rings, a.width());
+      const float slot = a.width() / static_cast<float>(rs.size()), rad = std::min(slot, ringsH * 0.8f) * 0.32f;
       for (size_t i = 0; i < rs.size(); ++i) {
-        const float cx = a.l + slot * (static_cast<float>(i) + 0.5f), cy = a.t + a.height() * 0.42f;
+        const float cx = a.l + slot * (static_cast<float>(i) + 0.5f), cy = a.t + ringsH * 0.42f;
         ring(r, cx, cy, rad, 5 * u, rs[i].p, rs[i].color, ta);
         label(r, pct(static_cast<int>(std::lround(rs[i].p))), {cx - rad, cy - 9 * u, cx + rad, cy + 9 * u}, fs * 1.1f, ta,
               DWRITE_TEXT_ALIGNMENT_CENTER);
         label(r, rs[i].name, {cx - rad, cy + rad + 4 * u, cx + rad, cy + rad + 20 * u}, fs * 0.95f, 0.85f * ta,
               DWRITE_TEXT_ALIGNMENT_CENTER);
       }
+      if (k.processes) drawProcesses(r, k, s, a, u, fs, ta);
       break;
     }
     default:
