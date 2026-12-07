@@ -46,6 +46,7 @@ CalendarLayout computeCalendarLayout(float W, float H, bool paletteOpen) {
   L.status = {left, L.grid.b + kStatusGap, L.grid.r, L.grid.b + kStatusGap + kCalStatusH};
   L.resize = {W - 14, H - 14, W, H};
   L.allEvents = {L.resize.l - 4 - 62, L.status.t + 3, L.resize.l - 4, L.status.b - 3};
+  L.clearRange = {L.allEvents.l - 4 - 18, L.allEvents.t, L.allEvents.l - 4, L.allEvents.b};
   if (paletteOpen) {  // los 16 colores en un recuadro que tapa los primeros días
     L.swatches = swatchGrid(left + 8, kCalHeaderH + 8, W - kRightMargin - 8);
     float r = 0;
@@ -64,6 +65,7 @@ CalHitResult hitCalendar(const CalendarLayout& L, float x, float y) {
   if (L.close.contains(x, y)) return {CalHit::Close};
   if (L.today.contains(x, y)) return {CalHit::Today};
   if (L.allEvents.contains(x, y)) return {CalHit::AllEvents};
+  if (L.clearRange.contains(x, y)) return {CalHit::ClearRange};
   if (L.prev.contains(x, y)) return {CalHit::Prev};
   if (L.next.contains(x, y)) return {CalHit::Next};
   if (L.resize.contains(x, y)) return {CalHit::Resize};
@@ -140,6 +142,10 @@ EventPanelLayout computeEventPanelLayout() {
   L.colon = {L.hourField.r, 114, L.hourField.r + 10, 140};
   L.minuteField = {L.colon.r, 114, L.colon.r + 40, 140};
   L.hourError = {L.minuteField.r + 8, 114, right, 140};
+  L.fromField = {left, 114, left + 88, 140};  // "08/12/2026" cabe entero, sin desplazarse
+  L.toWord = {L.fromField.r, 114, L.fromField.r + 16, 140};
+  L.toField = {L.toWord.r, 114, L.toWord.r + 88, 140};
+  L.datesError = {left + 140, 96, right, 112};  // en la fila de la etiqueta: al lado de los campos no cabe
   L.descField = {left, 162, right, 222};
   for (int i = 0; i < 3; ++i) L.checks[i] = {left, 230 + i * 22.f, right, 250 + i * 22.f};
   L.save = {right - 80, H - 30, right, H - 6};

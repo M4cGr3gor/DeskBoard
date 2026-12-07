@@ -23,6 +23,7 @@ Date gridStart(int y, int m);                        // lunes de la semana que c
 std::wstring formatDmy(const Date&);                 // "03/11/2026"
 std::wstring formatIso(const Date&);                 // "2026-11-03"
 std::optional<Date> parseIso(std::wstring_view);
+std::optional<Date> parseDmy(std::wstring_view);     // "8/12/2026" o "08/12/2026" (espacios alrededor permitidos)
 std::wstring monthTitle(int y, int m);               // "Octubre 2026"
 std::wstring weekdayName(const Date&);               // "Viernes"
 

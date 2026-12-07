@@ -89,7 +89,7 @@ float monitorHeight(MonitorStyle s, float width, size_t drives) {
 std::vector<const Event*> nextEvents(const EventStore& s, const Date& today, int minuteNow, size_t count) {
   std::vector<const Event*> out;
   for (const auto& e : s.events) {
-    if (e.cancelled || e.date < today) continue;
+    if (e.cancelled || lastDay(e) < today) continue;  // los de varios días siguen mientras duran
     if (e.date == today && e.time >= 0 && e.time <= minuteNow) continue;  // ya empezó
     out.push_back(&e);
   }
@@ -100,6 +100,23 @@ std::vector<const Event*> nextEvents(const EventStore& s, const Date& today, int
   });
   if (out.size() > count) out.resize(count);
   return out;
+}
+
+std::wstring eventWhen(const Event& e, const Date& today) {
+  static const wchar_t* kDays[7] = {L"lun", L"mar", L"mié", L"jue", L"vie", L"sáb", L"dom"};
+  static const wchar_t* kShortMonths[12] = {L"ene", L"feb", L"mar", L"abr", L"may", L"jun",
+                                            L"jul", L"ago", L"sep", L"oct", L"nov", L"dic"};
+  auto day = [&](const Date& d) { return std::wstring(kDays[weekdayMon0(d)]) + L" " + std::to_wstring(d.d); };
+  auto month = [&](const Date& d) { return std::wstring(kShortMonths[(d.m - 1) % 12]); };
+  if (isMultiDay(e)) {  // "mar 8 – sáb 12 dic" o, si cambia de mes, "mar 29 dic – sáb 2 ene"
+    const Date end = lastDay(e);
+    std::wstring t = day(e.date) + (end.m != e.date.m ? L" " + month(e.date) : L"") + L" – " + day(end) + L" " +
+                     month(end);
+    return t + L" · " + (e.date <= today ? L"en curso" : relativeDay(e.date, today));
+  }
+  std::wstring t = day(e.date) + L" " + month(e.date);
+  if (e.time >= 0) t += L" · " + formatHm(e.time);
+  return t + L" · " + relativeDay(e.date, today);
 }
 
 std::wstring relativeDay(const Date& day, const Date& today) {

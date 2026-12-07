@@ -203,6 +203,7 @@ std::optional<IcsCalendar> parseIcs(std::string_view utf8) {
       else if (p.name == L"RRULE") event.rrule = p.value;
       else if (p.name == L"STATUS") event.status = upper(p.value);
       else if (p.name == L"DTSTART") event.start = parseDateTime(p);
+      else if (p.name == L"DTEND") event.end = parseDateTime(p);
       else if (p.name == L"DUE") due = parseDateTime(p);
       else if (p.name == L"RECURRENCE-ID") event.recurrenceOverride = true;
       else if (p.name == L"EXDATE") {  // una o varias fechas separadas por comas, con los parámetros de la línea

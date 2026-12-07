@@ -276,9 +276,6 @@ void NextEventWindow::draw(Renderer& r, float wDip, float hDip) {
                DWRITE_TEXT_ALIGNMENT_LEADING, false, 14 * u);
     return;
   }
-  static const wchar_t* kDays[7] = {L"lun", L"mar", L"mié", L"jue", L"vie", L"sáb", L"dom"};
-  static const wchar_t* kMonths[12] = {L"ene", L"feb", L"mar", L"abr", L"may", L"jun",
-                                       L"jul", L"ago", L"sep", L"oct", L"nov", L"dic"};
   float y = kFirstRow * u;
   for (const Event* e : list) {
     if (level_ > 0 && blinks(*e)) {  // destello: la fila se ilumina con el color del widget y vuelve a apagarse
@@ -289,10 +286,7 @@ void NextEventWindow::draw(Renderer& r, float wDip, float hDip) {
     }
     r.drawText(e->title, {pad, y + 1 * u, wDip - pad, y + 19 * u}, TextStyle::Body, white(1), DWRITE_TEXT_ALIGNMENT_LEADING,
                true, 13 * u);
-    std::wstring when = std::wstring(kDays[weekdayMon0(e->date)]) + L" " + std::to_wstring(e->date.d) + L" " +
-                        kMonths[(e->date.m - 1) % 12];
-    if (e->time >= 0) when += L" · " + formatHm(e->time);
-    when += L" · " + relativeDay(e->date, today);
+    const std::wstring when = eventWhen(*e, today);
     r.drawText(when, {pad, y + 19 * u, wDip - pad, y + 35 * u}, TextStyle::Body, white(0.75f),
                DWRITE_TEXT_ALIGNMENT_LEADING, false, 11 * u);
     y += kRowStep * u;

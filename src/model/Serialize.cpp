@@ -425,6 +425,10 @@ std::string serializeEvents(const EventStore& s) {
     o += L",";
     str(o, L"date", formatIso(e.date));
     o += L",";
+    if (isMultiDay(e)) {  // solo los de varios días
+      str(o, L"endDate", formatIso(e.endDate));
+      o += L",";
+    }
     str(o, L"time", e.time >= 0 ? formatHm(e.time) : L"");
     o += L",";
     str(o, L"title", e.title);
@@ -469,7 +473,8 @@ std::optional<EventStore> deserializeEvents(std::string_view utf8) {
     Event e;
     e.id = getId(je, L"id");
     e.date = *date;
-    e.time = parseHm(getStr(je, L"time", L"")).value_or(-1);
+    if (const auto end = parseIso(getStr(je, L"endDate", L"")); end && *end > *date) e.endDate = *end;
+    e.time = isMultiDay(e) ? -1 : parseHm(getStr(je, L"time", L"")).value_or(-1);  // los de varios días, sin hora
     e.title = getStr(je, L"title", L"");
     if (e.title.find_first_not_of(L' ') == std::wstring::npos) e.title = L"Sin título";
     e.description = getStr(je, L"description", L"");

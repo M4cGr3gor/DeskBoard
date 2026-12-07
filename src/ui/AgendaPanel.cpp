@@ -166,7 +166,9 @@ void AgendaPanel::paint(float wDip, float hDip) {
                    DWRITE_TEXT_ALIGNMENT_LEADING, true);
       const RectF cancel = cancelRect(list, top);
       const RectF title{list.l + kHourW, top, cancel.l - 4, top + h};
-      if (auto l = r.makeLayout(e.title, TextStyle::Body, title.width(), h)) {
+      // Un evento de varios días sale una vez, en su primer día, con hasta cuándo dura.
+      const std::wstring text = isMultiDay(e) ? e.title + L"  · hasta el " + formatDmy(lastDay(e)).substr(0, 5) : e.title;
+      if (auto l = r.makeLayout(text, TextStyle::Body, title.width(), h)) {
         l->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
         l->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
         DWRITE_TRIMMING trim{DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};

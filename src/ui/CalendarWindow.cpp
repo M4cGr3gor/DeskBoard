@@ -125,6 +125,23 @@ void CalendarWindow::openEditor(const Date& d, uint64_t eventId) {
   watchOutsideClicks(true);
 }
 
+void CalendarWindow::clearRange() {
+  hasRange_ = false;
+  invalidate();
+}
+
+void CalendarWindow::newRangeEvent() {
+  const Date first = rangeFirst(), last = rangeLast();
+  if (!canAddEventsOn(first, localToday())) return;  // no empieza en el pasado (el botón sale apagado)
+  selected_ = first;
+  clearRange();
+  openDay(first);  // el editor va encadenado al panel de su primer día
+  editor_ = std::make_unique<EventPanel>(app_, *this, first, 0, std::nullopt, last);
+  layoutPanels();
+  editor_->show();
+  watchOutsideClicks(true);
+}
+
 void CalendarWindow::importPlan(const ImportPlan& p) {
   const Date d = p.draft.date;
   selected_ = d;
@@ -281,7 +298,7 @@ void CalendarWindow::showMonth(int y, int m) {
   invalidate();
 }
 
-void CalendarWindow::onClick(float x, float y) {
+void CalendarWindow::onClick(float x, float y, bool shift) {
   const CalHitResult hit = hitCalendar(layout_, x, y);
   if (paletteOpen_ && hit.kind != CalHit::Swatch && hit.kind != CalHit::ColorDot) {
     paletteOpen_ = false;  // un clic fuera de la paleta la cierra
@@ -319,17 +336,37 @@ void CalendarWindow::onClick(float x, float y) {
       showMonth(selected_.y, selected_.m);
       break;
     case CalHit::AllEvents:
-      if (agenda_) closeAgenda();  // el mismo botón abre y cierra la lista
+      if (hasRange_) newRangeEvent();  // con un rango elegido, el botón es "+ Evento"
+      else if (agenda_) closeAgenda();  // el mismo botón abre y cierra la lista
       else openAgenda();
+      break;
+    case CalHit::ClearRange:
+      if (hasRange_) clearRange();
       break;
     case CalHit::Close:
       app_.requestToggleCalendar();  // destruye esta ventana: fuera de su propio mensaje
       break;
-    case CalHit::Cell:
-      selected_ = cellDate(viewY_, viewM_, hit.index);
-      if (selected_.m != viewM_ || selected_.y != viewY_) showMonth(selected_.y, selected_.m);
+    case CalHit::Cell: {
+      const Date d = cellDate(viewY_, viewM_, hit.index);
+      if (shift) {  // Mayús+clic: rango desde el día seleccionado
+        rangeA_ = selected_;
+        rangeB_ = d;
+        hasRange_ = rangeA_ != rangeB_;
+        invalidate();
+        break;
+      }
+      hasRange_ = false;  // un clic normal quita el rango
+      selected_ = d;
+      if (selected_.m != viewM_ || selected_.y != viewY_) {
+        showMonth(selected_.y, selected_.m);
+      } else {  // arrastrando a otro día se elige un rango
+        cellPressed_ = true;
+        anchor_ = d;
+        SetCapture(hwnd_);
+      }
       invalidate();
       break;
+    }
     case CalHit::Resize:
       pressed_ = resizing_ = true;
       dragging_ = false;
@@ -368,7 +405,7 @@ LRESULT CalendarWindow::onMessage(UINT msg, WPARAM wp, LPARAM lp, bool& handled)
     case WM_LBUTTONDOWN: {
       SetFocus(hwnd_);
       const auto p = dip(lp);
-      onClick(p.x, p.y);
+      onClick(p.x, p.y, (wp & MK_SHIFT) != 0);  // el estado de Mayús de este clic, no el de ahora
       return 0;
     }
     case WM_LBUTTONDBLCLK: {  // doble clic en un día: su panel de eventos
@@ -394,7 +431,19 @@ LRESULT CalendarWindow::onMessage(UINT msg, WPARAM wp, LPARAM lp, bool& handled)
       return 0;
     }
     case WM_MOUSEMOVE:
-      if (pressed_ && resizing_) {
+      if (cellPressed_) {
+        const auto p = dip(lp);
+        const CalHitResult h = hitCalendar(layout_, p.x, p.y);
+        if (h.kind == CalHit::Cell) {
+          const Date d = cellDate(viewY_, viewM_, h.index);
+          const bool had = hasRange_;
+          const Date before = rangeB_;
+          rangeA_ = anchor_;
+          rangeB_ = d;
+          hasRange_ = d != anchor_;
+          if (had != hasRange_ || before != rangeB_) invalidate();
+        }
+      } else if (pressed_ && resizing_) {
         POINT c;
         GetCursorPos(&c);
         const float w = std::round(startW_ + (c.x - pressCursor_.x) / scale());
@@ -419,9 +468,10 @@ LRESULT CalendarWindow::onMessage(UINT msg, WPARAM wp, LPARAM lp, bool& handled)
       }
       return 0;
     case WM_LBUTTONUP:
-      if (pressed_) ReleaseCapture();  // WM_CAPTURECHANGED termina el arrastre
+      if (pressed_ || cellPressed_) ReleaseCapture();  // WM_CAPTURECHANGED termina el arrastre
       return 0;
     case WM_CAPTURECHANGED:
+      cellPressed_ = false;
       if (pressed_) finishDrag();
       return 0;
     case WM_DROPFILES: {  // se importa el primer .ics o .eml soltado
@@ -462,6 +512,10 @@ LRESULT CalendarWindow::onMessage(UINT msg, WPARAM wp, LPARAM lp, bool& handled)
         invalidate();
         return 0;
       }
+      if (wp == VK_ESCAPE && hasRange_) {
+        clearRange();
+        return 0;
+      }
       if (wp == VK_ESCAPE && closeTopPanel()) return 0;
       break;
   }
@@ -493,6 +547,24 @@ void CalendarWindow::paint(float, float) {
                kSmallSize * k);
   }
 
+  // Tramos por fila de un rango de días [first, last] visible en la cuadrícula: (primera celda, última celda).
+  const int64_t gridDay0 = toDays(cellDate(viewY_, viewM_, 0));
+  auto rowSpans = [&](const Date& first, const Date& last, auto&& fn) {
+    const int a0 = static_cast<int>(std::max<int64_t>(0, toDays(first) - gridDay0));
+    const int b0 = static_cast<int>(std::min<int64_t>(41, toDays(last) - gridDay0));
+    for (int i = a0; i <= b0;) {
+      const int end = std::min(b0, i / 7 * 7 + 6);
+      fn(i, end);
+      i = end + 1;
+    }
+  };
+  if (hasRange_) {  // el rango elegido: una franja clara por fila, por debajo de los números
+    rowSpans(rangeFirst(), rangeLast(), [&](int i, int j) {
+      r.fillRounded({L.cells[i].l + 1, L.cells[i].t + 1, L.cells[j].r - 1, L.cells[j].b - 1}, 6.f * k,
+                    white(0.22f * a));
+    });
+  }
+
   for (int i = 0; i < 42; ++i) {
     const Date d = cellDate(viewY_, viewM_, i);
     const RectF& cell = L.cells[i];
@@ -504,7 +576,7 @@ void CalendarWindow::paint(float, float) {
     // Los días que ya han pasado, apagados (y aún más si son de otro mes).
     const float dim = other ? (past ? 0.28f : kDoneAlpha * 0.8f) : (past ? 0.45f : 1.f);
     const D2D1_COLOR_F text = isToday ? rgbColor(darkShade(col), a) : white(dim * a);
-    const bool marked = hasActiveEvents(app_.events, d);  // días con eventos: número en seminegrita y barrita de color
+    const bool marked = hasActiveSingleDayEvents(app_.events, d);  // días con eventos: número en seminegrita y barrita de color
     r.drawText(std::to_wstring(d.d), {cell.l, cell.t, cell.r, cell.b - 3 * k}, TextStyle::Body, text,
                DWRITE_TEXT_ALIGNMENT_CENTER, isToday || marked, kBodySize * k);
     if (marked) {
@@ -515,11 +587,42 @@ void CalendarWindow::paint(float, float) {
     }
   }
 
-  r.drawText(formatDmy(selected_) + L" · " + dayEventsSummary(app_.events, selected_), {L.status.l, L.status.t, L.allEvents.l - 4, L.status.b},
-             TextStyle::Small, white(0.85f * a));
-  r.fillRounded(L.allEvents, 4.f, white((agenda_ ? 0.28f : 0.12f) * a));  // más claro con la lista abierta
-  r.strokeRounded(L.allEvents, 4.f, white(0.45f * a), 1.f);
-  r.drawText(L"Ver todos", L.allEvents, TextStyle::Small, white(0.95f * a), DWRITE_TEXT_ALIGNMENT_CENTER);
+  // Eventos de varios días: una franja fina de color que une sus días, bajo los números (con los extremos
+  // redondeados en el primer y el último día; si cambia de semana, sigue en la fila siguiente).
+  for (const Event* e : activeMultiDayEvents(app_.events, cellDate(viewY_, viewM_, 0), cellDate(viewY_, viewM_, 41))) {
+    const Date last = lastDay(*e);
+    rowSpans(e->date, last, [&](int i, int j) {
+      const Date di = cellDate(viewY_, viewM_, i), dj = cellDate(viewY_, viewM_, j);
+      const float l = L.cells[i].l + (di == e->date ? 6.f * k : 0.f), rr = L.cells[j].r - (dj == last ? 6.f * k : 0.f);
+      const float y = L.cells[i].b - 2.5f * k;
+      const bool faded = last < today;
+      r.fillRounded({l, y - 1.25f * k, rr, y + 1.25f * k}, 1.25f * k,
+                    rgbColor(eventMarkColor(col), (faded ? 0.5f : 1.f) * a));
+    });
+  }
+
+  std::wstring status;
+  if (hasRange_) {
+    const Date f = rangeFirst(), l = rangeLast();
+    const int n = daysBetween(f, l) + 1;
+    status = formatDmy(f).substr(0, 5) + L" – " + formatDmy(l).substr(0, 5) + L" · " + std::to_wstring(n) + L" días";
+  } else {
+    status = formatDmy(selected_) + L" · " + dayEventsSummary(app_.events, selected_);
+  }
+  const float statusR = hasRange_ ? L.clearRange.l - 2 : L.allEvents.l - 4;
+  r.drawText(status, {L.status.l, L.status.t, statusR, L.status.b}, TextStyle::Small, white(0.85f * a));
+  if (hasRange_) {
+    // "+ Evento": apagado si el rango empieza en un día pasado. La × quita el rango.
+    const float on = canAddEventsOn(rangeFirst(), today) ? 1.f : 0.4f;
+    r.fillRounded(L.allEvents, 4.f, white(0.22f * on * a));
+    r.strokeRounded(L.allEvents, 4.f, white(0.6f * on * a), 1.f);
+    r.drawText(L"+ Evento", L.allEvents, TextStyle::Small, white(on * a), DWRITE_TEXT_ALIGNMENT_CENTER);
+    r.drawIcon(kIconSmallX, L.clearRange, a);
+  } else {
+    r.fillRounded(L.allEvents, 4.f, white((agenda_ ? 0.28f : 0.12f) * a));  // más claro con la lista abierta
+    r.strokeRounded(L.allEvents, 4.f, white(0.45f * a), 1.f);
+    r.drawText(L"Ver todos", L.allEvents, TextStyle::Small, white(0.95f * a), DWRITE_TEXT_ALIGNMENT_CENTER);
+  }
 
   // Esquina de redimensionar, como en las notas (con rectángulos: no retienen memoria como las figuras suavizadas)
   const RectF& g = L.resize;

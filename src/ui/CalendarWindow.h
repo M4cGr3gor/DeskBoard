@@ -1,6 +1,7 @@
 #pragma once
 // Calendario de cristal en el escritorio, redimensionable entre kCalW x kCalH y kCalMaxW x kCalMaxH.
 // Es dueño de sus paneles y los coloca.
+#include <algorithm>
 #include <memory>
 #include <vector>
 
@@ -49,7 +50,7 @@ class CalendarWindow : public GlassWindow {
  private:
   uint32_t color() const;
   void showMonth(int y, int m);
-  void onClick(float x, float y);
+  void onClick(float x, float y, bool shift = false);
   void finishDrag();
   void relayout();                  // layout_ con el tamaño y la paleta actuales
   void resizeTo(float w, float h);  // DIPs, ya limitados
@@ -64,9 +65,17 @@ class CalendarWindow : public GlassWindow {
   void watchOutsideClicks(bool on);
   static LRESULT CALLBACK mouseHook(int code, WPARAM wp, LPARAM lp);
 
+  void clearRange();
+  void newRangeEvent();             // "+ Evento" con un rango: editor de un evento de varios días
+  Date rangeFirst() const { return std::min(rangeA_, rangeB_); }
+  Date rangeLast() const { return std::max(rangeA_, rangeB_); }
+
   CalendarLayout layout_;
   int viewY_ = 0, viewM_ = 0;
   Date selected_;
+  // Rango de días elegido arrastrando por la cuadrícula o con Mayús+clic (para un evento de varios días).
+  bool hasRange_ = false, cellPressed_ = false;
+  Date rangeA_, rangeB_, anchor_;
   bool paletteOpen_ = false;
   float sizeW_ = kCalW, sizeH_ = kCalH;  // DIPs
   // Arrastre directo desde la cabecera (sin fantasma) o redimensionado desde la esquina

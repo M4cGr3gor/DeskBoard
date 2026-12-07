@@ -52,6 +52,8 @@ std::wstring normalizeDrives(const std::wstring& letters);
 // Los `count` siguientes eventos activos: de hoy los que no tienen hora o aún no han empezado, y los de días futuros.
 std::vector<const Event*> nextEvents(const EventStore&, const Date& today, int minuteNow, size_t count);
 std::wstring relativeDay(const Date& day, const Date& today);  // "hoy", "mañana", "en 4 días"
+// Línea de cuándo del próximo evento: "mié 9 dic · 08:00 · hoy" o "mar 8 – sáb 12 dic · en curso".
+std::wstring eventWhen(const Event&, const Date& today);
 // Minutos hasta que la lista cambie sola: el inicio del siguiente evento de hoy o la medianoche.
 int minutesToNextChange(const EventStore&, const Date& today, int minuteNow);
 

@@ -10,7 +10,7 @@
 #include "model/Model.h"
 #include "ui/NoteLayout.h"
 
-enum class CalHit { None, Drag, ColorDot, Prev, Next, Today, Close, Swatch, Cell, Resize, AllEvents };
+enum class CalHit { None, Drag, ColorDot, Prev, Next, Today, Close, Swatch, Cell, Resize, AllEvents, ClearRange };
 
 struct CalHitResult {
   CalHit kind = CalHit::None;
@@ -19,7 +19,8 @@ struct CalHitResult {
 
 struct CalendarLayout {
   RectF sheet, colorDot, prev, title, next, today, close, weekdays, grid, status;
-  RectF allEvents;  // botón "Ver todos" a la derecha de la línea inferior
+  RectF allEvents;  // botón "Ver todos" a la derecha de la línea inferior ("+ Evento" con un rango elegido)
+  RectF clearRange;  // la × que quita el rango, a la izquierda de ese botón (solo cuenta con un rango)
   RectF cells[42];
   RectF resize;                 // esquina inferior derecha para redimensionar
   float cellW = 0, cellH = 0;   // la cuadrícula ocupa lo que gana el calendario al agrandarlo
@@ -53,11 +54,13 @@ inline constexpr float kDayRowPad = 6.f, kDayRowGap = 4.f, kDayRowButtons = 76.f
 std::vector<DayRow> layoutDayRows(const std::vector<std::pair<uint64_t, float>>& textHeights, float width,
                                   uint64_t confirmId);
 
-// Panel de evento (kEventPanelW x kEventPanelH): cabecera, Título, Hora (opcional), Descripción (opcional),
+// Panel de evento (kEventPanelW x kEventPanelH): cabecera, Título, Hora (opcional) o Fechas, Descripción (opcional),
 // tres casillas de recordatorio y Cancelar / Guardar. La hora va en dos campos: horas : minutos (24 h).
 // Cada etiqueta va justo encima de su campo.
 struct EventPanelLayout {
   RectF sheet, close, title, titleField, titleError, hourField, colon, minuteField, hourError, descField, checks[3], cancel,
       save;
+  // Evento de varios días: en la fila de la hora, "Del" [dd/mm/aaaa] "al" [dd/mm/aaaa] y el hueco del error.
+  RectF fromField, toWord, toField, datesError;
 };
 EventPanelLayout computeEventPanelLayout();

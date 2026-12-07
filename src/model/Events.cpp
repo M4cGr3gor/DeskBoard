@@ -29,6 +29,11 @@ bool hasReminder(const Event& e, int days) {
   return days >= 1 && days <= kMaxReminderDays && (e.reminders & (1u << (days - 1))) != 0;
 }
 
+bool isMultiDay(const Event& e) { return isValid(e.endDate) && e.endDate > e.date; }
+Date lastDay(const Event& e) { return isMultiDay(e) ? e.endDate : e.date; }
+int spanDays(const Event& e) { return daysBetween(e.date, lastDay(e)) + 1; }
+bool covers(const Event& e, const Date& d) { return d >= e.date && d <= lastDay(e); }
+
 uint64_t addEvent(EventStore& s, Event e) {
   e.id = s.nextId++;
   s.events.push_back(std::move(e));
@@ -38,9 +43,12 @@ uint64_t addEvent(EventStore& s, Event e) {
 bool updateEvent(EventStore& s, const Event& e, bool keepDate) {
   for (auto& x : s.events)
     if (x.id == e.id) {
-      const Date keep = x.date;
+      const Date keep = x.date, keepEnd = x.endDate;
       x = e;
-      if (keepDate) x.date = keep;
+      if (keepDate) {  // el rango también: un evento de varios días no se mueve al editarlo desde un día
+        x.date = keep;
+        x.endDate = keepEnd;
+      }
       return true;
     }
   return false;
@@ -66,17 +74,29 @@ const Event* findEvent(const EventStore& s, uint64_t id) {
 std::vector<const Event*> eventsOn(const EventStore& s, const Date& d) {
   std::vector<const Event*> out;
   for (const auto& e : s.events)
-    if (e.date == d) out.push_back(&e);
+    if (covers(e, d)) out.push_back(&e);
   std::sort(out.begin(), out.end(), byTime);
   return out;
 }
 
 bool hasEvents(const EventStore& s, const Date& d) {
-  return std::any_of(s.events.begin(), s.events.end(), [&](const Event& e) { return e.date == d; });
+  return std::any_of(s.events.begin(), s.events.end(), [&](const Event& e) { return covers(e, d); });
 }
 
-bool hasActiveEvents(const EventStore& s, const Date& d) {
-  return std::any_of(s.events.begin(), s.events.end(), [&](const Event& e) { return e.date == d && !e.cancelled; });
+bool hasActiveSingleDayEvents(const EventStore& s, const Date& d) {
+  return std::any_of(s.events.begin(), s.events.end(),
+                     [&](const Event& e) { return e.date == d && !isMultiDay(e) && !e.cancelled; });
+}
+
+std::vector<const Event*> activeMultiDayEvents(const EventStore& s, const Date& from, const Date& to) {
+  std::vector<const Event*> out;
+  for (const auto& e : s.events)
+    if (isMultiDay(e) && !e.cancelled && e.date <= to && lastDay(e) >= from) out.push_back(&e);
+  std::sort(out.begin(), out.end(), [](const Event* a, const Event* b) {
+    if (a->date != b->date) return a->date < b->date;
+    return a->id < b->id;
+  });
+  return out;
 }
 
 bool setCancelled(EventStore& s, uint64_t id, bool cancelled) {
@@ -91,7 +111,7 @@ bool setCancelled(EventStore& s, uint64_t id, bool cancelled) {
 std::wstring dayEventsSummary(const EventStore& s, const Date& d) {
   size_t n = 0, cancelled = 0;
   for (const auto& e : s.events)
-    if (e.date == d) {
+    if (covers(e, d)) {
       ++n;
       if (e.cancelled) ++cancelled;
     }
@@ -161,8 +181,11 @@ std::wstring digestTitle(const Digest& g) {
 
 std::wstring digestText(const Digest& g, size_t maxChars, size_t maxLines) {
   std::vector<std::wstring> lines;
-  for (const Event* e : g.today)
-    lines.push_back(L"Hoy " + (e->time >= 0 ? formatHm(e->time) + L" " : L"") + L"· " + e->title);
+  for (const Event* e : g.today) {
+    std::wstring t = L"Hoy " + (e->time >= 0 ? formatHm(e->time) + L" " : L"") + L"· " + e->title;
+    if (isMultiDay(*e)) t += L" (" + std::to_wstring(spanDays(*e)) + L" días)";  // solo avisa el primer día
+    lines.push_back(std::move(t));
+  }
   for (const Upcoming& u : g.upcoming) {
     std::wstring t = formatDmy(u.event->date);
     if (u.event->time >= 0) t += L" " + formatHm(u.event->time);

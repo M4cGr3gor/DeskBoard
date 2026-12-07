@@ -14,7 +14,9 @@ class CalendarWindow;
 class EventPanel : public GlassWindow {
  public:
   // eventId 0 = nuevo. draft: invitación importada que rellena los campos (y su uid se guarda con el evento).
-  EventPanel(App&, CalendarWindow&, Date, uint64_t eventId, std::optional<Event> draft = std::nullopt);
+  // end posterior a la fecha: evento nuevo de varios días (rango elegido en el calendario).
+  EventPanel(App&, CalendarWindow&, Date, uint64_t eventId, std::optional<Event> draft = std::nullopt,
+             Date end = {});
   void show();
   uint64_t eventId() const { return eventId_; }
 
@@ -36,8 +38,11 @@ class EventPanel : public GlassWindow {
   EventPanelLayout layout_;
   // Hora en dos campos de 2 cifras (24 h): las letras ni se pueden escribir.
   TextField title_{false, L""}, hour_{false, L"hh", 2, true}, minute_{false, L"mm", 2, true}, desc_{true, L""};
+  // Evento de varios días (sin hora): primer y último día, dd/mm/aaaa, en lugar de las horas y los minutos.
+  bool multiDay_ = false;
+  TextField from_{false, L"dd/mm/aaaa", 10}, to_{false, L"dd/mm/aaaa", 10};
   static constexpr int kFields = 4;
-  int focus_ = 0;  // 0 título, 1 horas, 2 minutos, 3 descripción
+  int focus_ = 0;  // 0 título, 1 horas (o primer día), 2 minutos (o último día), 3 descripción
   bool checks_[3] = {};
   bool titleError_ = false, hourError_ = false;
   bool selecting_ = false;

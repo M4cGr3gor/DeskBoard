@@ -14,6 +14,7 @@ struct ImportedEvent {
   std::wstring uid;
   Date date;      // local
   int time = -1;  // local; -1 = sin hora
+  Date endDate;   // último día de una invitación de varios días completos; vacía si es de un día
   std::wstring title, description;
   uint8_t reminders = 0;
   bool cancelled = false;

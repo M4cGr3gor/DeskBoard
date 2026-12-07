@@ -91,6 +91,27 @@ std::optional<Date> parseIso(std::wstring_view s) {
   return d;
 }
 
+std::optional<Date> parseDmy(std::wstring_view s) {
+  while (!s.empty() && s.front() == L' ') s.remove_prefix(1);
+  while (!s.empty() && s.back() == L' ') s.remove_suffix(1);
+  int part[3] = {}, n = 0, len = 0;
+  for (const wchar_t c : s) {
+    if (c == L'/') {
+      if (len == 0 || ++n > 2) return std::nullopt;
+      len = 0;
+    } else if (c >= L'0' && c <= L'9' && len < 4) {
+      part[n] = part[n] * 10 + (c - L'0');
+      ++len;
+    } else {
+      return std::nullopt;
+    }
+  }
+  if (n != 2 || len != 4) return std::nullopt;  // el año, con 4 cifras
+  const Date d{part[2], part[1], part[0]};
+  if (!isValid(d)) return std::nullopt;
+  return d;
+}
+
 std::wstring monthTitle(int y, int m) {
   if (m < 1 || m > 12) return L"";
   return std::wstring(kMonths[m - 1]) + L" " + std::to_wstring(y);

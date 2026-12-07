@@ -15,10 +15,16 @@ struct Event {
   uint8_t reminders = 0;  // bit (n-1) = "n días antes", n = 1..3
   std::wstring uid;       // identificador de la invitación importada (UID de iCalendar); vacío si se creó a mano
   bool cancelled = false;  // sigue en el calendario, tachado, pero no avisa
+  // Último día de un evento de varios días (incluido; sin hora). Vacía o no posterior a `date`: de un día.
+  Date endDate;
 };
 
 inline constexpr int kMaxReminderDays = 3;
 bool hasReminder(const Event&, int days);
+bool isMultiDay(const Event&);
+Date lastDay(const Event&);              // endDate si es de varios días; si no, date
+int spanDays(const Event&);              // 1 si es de un día
+bool covers(const Event&, const Date&);  // el día está entre el primero y el último
 
 struct EventStore {
   std::vector<Event> events;
@@ -31,10 +37,14 @@ bool updateEvent(EventStore&, const Event&, bool keepDate = true);
 bool removeEvent(EventStore&, uint64_t id);
 const Event* findEvent(const EventStore&, uint64_t id);
 const Event* findEventByUid(const EventStore&, std::wstring_view uid);  // nullptr si uid está vacío o no existe
-// Por hora, los que no tienen hora al final; a igual hora, por orden de alta.
+// Los que ocupan ese día (también los de varios días). Por hora, los que no tienen hora al final; a igual hora,
+// por orden de alta.
 std::vector<const Event*> eventsOn(const EventStore&, const Date&);
 bool hasEvents(const EventStore&, const Date&);
-bool hasActiveEvents(const EventStore&, const Date&);  // sin contar los cancelados: la marca del día
+// La marca del día en la cuadrícula: eventos de un día sin cancelar (los de varios días llevan su franja).
+bool hasActiveSingleDayEvents(const EventStore&, const Date&);
+// Eventos de varios días sin cancelar que tocan [from, to], por fecha de inicio: las franjas de la cuadrícula.
+std::vector<const Event*> activeMultiDayEvents(const EventStore&, const Date& from, const Date& to);
 bool setCancelled(EventStore&, uint64_t id, bool cancelled);  // false si no existe
 // Línea inferior del calendario: "sin eventos", "1 evento", "2 eventos · 1 cancelado".
 std::wstring dayEventsSummary(const EventStore&, const Date&);

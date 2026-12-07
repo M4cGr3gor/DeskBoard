@@ -30,6 +30,7 @@ struct IcsZone {
 struct IcsEvent {
   std::wstring uid, summary, description, location, rrule, status;  // status en mayúsculas ("CANCELLED")
   std::optional<IcsDateTime> start;
+  std::optional<IcsDateTime> end;    // DTEND (no incluido: un evento de todo el día del 14 acaba el 15)
   std::vector<IcsDateTime> exdates;  // EXDATE: sesiones anuladas de una serie
   bool recurrenceOverride = false;  // tiene RECURRENCE-ID (excepción de una serie): se ignora al importar
   uint8_t reminderDays = 0;         // bit n-1 por cada VALARM con TRIGGER de exactamente n días antes (1..3)

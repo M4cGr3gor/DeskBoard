@@ -5,6 +5,7 @@
 #include <algorithm>
 
 #include "app/App.h"
+#include "platform/Clock.h"
 #include "ui/CalendarWindow.h"
 #include "ui/EditMenu.h"
 #include "ui/Renderer.h"
@@ -33,17 +34,31 @@ void drawError(Renderer& r, const std::wstring& text, const RectF& area, float a
 
 }  // namespace
 
-EventPanel::EventPanel(App& app, CalendarWindow& cal, Date d, uint64_t eventId, std::optional<Event> draft)
+EventPanel::EventPanel(App& app, CalendarWindow& cal, Date d, uint64_t eventId, std::optional<Event> draft, Date end)
     : GlassWindow(app, L"DeskBoard"), cal_(cal), date_(d), eventId_(eventId), layout_(computeEventPanelLayout()) {
   title_.setRect(layout_.titleField);
   hour_.setRect(layout_.hourField);
   minute_.setRect(layout_.minuteField);
+  from_.setRect(layout_.fromField);
+  to_.setRect(layout_.toField);
   desc_.setRect(layout_.descField);
   if (draft) {
     uid_ = draft->uid;
     moved_ = eventId_ != 0;
   }
-  if (const Event* e = draft ? &*draft : eventId_ ? findEvent(app_.events, eventId_) : nullptr) {
+  const Event* e = draft ? &*draft : eventId_ ? findEvent(app_.events, eventId_) : nullptr;
+  // Varios días: un rango nuevo del calendario o un evento (o invitación) que ya lo es. Se edita con sus fechas.
+  Date last = isValid(end) && end > d ? end : d;
+  if (e && isMultiDay(*e)) {
+    date_ = e->date;
+    last = lastDay(*e);
+  }
+  multiDay_ = last > date_;
+  if (multiDay_) {
+    from_.setText(formatDmy(date_));
+    to_.setText(formatDmy(last));
+  }
+  if (e) {
     title_.setText(e->title);
     if (e->time >= 0) {
       const std::wstring hm = formatHm(e->time);  // "09:05"
@@ -65,7 +80,11 @@ void EventPanel::show() {
   SetFocus(hwnd_);
 }
 
-TextField* EventPanel::field(int i) { return i == 0 ? &title_ : i == 1 ? &hour_ : i == 2 ? &minute_ : &desc_; }
+TextField* EventPanel::field(int i) {
+  if (i == 1) return multiDay_ ? &from_ : &hour_;
+  if (i == 2) return multiDay_ ? &to_ : &minute_;
+  return i == 0 ? &title_ : &desc_;
+}
 
 void EventPanel::focusField(int i) {
   focus_ = i;
@@ -77,18 +96,32 @@ void EventPanel::save() {
   std::wstring title = title_.text();
   const size_t b = title.find_first_not_of(L' '), e = title.find_last_not_of(L' ');
   title = b == std::wstring::npos ? L"" : title.substr(b, e - b + 1);
-  const std::optional<int> time = parseHourMinute(hour_.text(), minute_.text());
   titleError_ = title.empty();
-  hourError_ = !time.has_value();
-  if (titleError_ || hourError_) {
-    // El foco va al campo que hay que corregir: el título, las horas o, si las horas valen, los minutos.
-    const bool hoursOk = !hour_.text().empty() && parseHourMinute(hour_.text(), L"").has_value();
-    focusField(titleError_ ? 0 : hoursOk ? 2 : 1);
-    return;
+  std::optional<int> time = -1;
+  std::optional<Date> first, last;
+  if (multiDay_) {  // las dos fechas válidas, en orden y, en uno nuevo, sin empezar en el pasado
+    first = parseDmy(from_.text());
+    last = parseDmy(to_.text());
+    const bool firstOk = first && (eventId_ != 0 || canAddEventsOn(*first, localToday()));
+    hourError_ = !firstOk || !last || *last < *first;
+    if (titleError_ || hourError_) {
+      focusField(titleError_ ? 0 : firstOk ? 2 : 1);
+      return;
+    }
+  } else {
+    time = parseHourMinute(hour_.text(), minute_.text());
+    hourError_ = !time.has_value();
+    if (titleError_ || hourError_) {
+      // El foco va al campo que hay que corregir: el título, las horas o, si las horas valen, los minutos.
+      const bool hoursOk = !hour_.text().empty() && parseHourMinute(hour_.text(), L"").has_value();
+      focusField(titleError_ ? 0 : hoursOk ? 2 : 1);
+      return;
+    }
   }
   Event ev;
   if (const Event* old = eventId_ ? findEvent(app_.events, eventId_) : nullptr) ev = *old;
-  ev.date = date_;
+  ev.date = multiDay_ ? *first : date_;
+  ev.endDate = multiDay_ && *last > *first ? *last : Date{};  // mismo día: pasa a ser de un día
   ev.title = title;
   ev.time = *time;
   ev.description = desc_.text();
@@ -96,7 +129,8 @@ void EventPanel::save() {
   for (int i = 0; i < 3; ++i)
     if (checks_[i]) ev.reminders |= static_cast<uint8_t>(1u << i);
   if (!uid_.empty()) ev.uid = uid_;
-  if (eventId_ && findEvent(app_.events, eventId_)) updateEvent(app_.events, ev, !moved_);
+  // Con fechas, el evento va donde digan; si no, se queda en su día (salvo una invitación que lo cambia).
+  if (eventId_ && findEvent(app_.events, eventId_)) updateEvent(app_.events, ev, !moved_ && !multiDay_);
   else addEvent(app_.events, ev);
   app_.markEventsDirty();
   cal_.eventsChanged();
@@ -234,23 +268,29 @@ void EventPanel::paint(float, float) {
   const float a = Renderer::alphaFor(s);
   const EventPanelLayout& L = layout_;
   r.drawSheet(L.sheet, s.calendar.color, s, a, focused());
-  r.drawText((eventId_ ? L"Editar evento · " : L"Nuevo evento · ") + formatDmy(date_), L.title, TextStyle::Body,
-             white(a), DWRITE_TEXT_ALIGNMENT_LEADING, true);
+  r.drawText((eventId_ ? L"Editar evento" : L"Nuevo evento") + std::wstring(multiDay_ ? L"" : L" · " + formatDmy(date_)),
+             L.title, TextStyle::Body, white(a), DWRITE_TEXT_ALIGNMENT_LEADING, true);
   r.drawIcon(kIconClose, L.close, a);
 
   r.drawText(L"Título", labelFor(L.titleField), TextStyle::Small, white(0.75f * a));
   const RectF hourLabel = labelFor(L.hourField);  // la etiqueta abarca las horas, los minutos y el hueco del error
-  r.drawText(L"Hora (opcional)", {hourLabel.l, hourLabel.t, L.hourError.r, hourLabel.b}, TextStyle::Small,
-             white(0.75f * a));
+  r.drawText(multiDay_ ? L"Fechas (días completos)" : L"Hora (opcional)",
+             {hourLabel.l, hourLabel.t, L.hourError.r, hourLabel.b}, TextStyle::Small, white(0.75f * a));
   r.drawText(L"Descripción (opcional)", labelFor(L.descField), TextStyle::Small, white(0.75f * a));
   title_.paint(r, a);
-  hour_.paint(r, a);
-  r.drawText(L":", L.colon, TextStyle::Body, white(a), DWRITE_TEXT_ALIGNMENT_CENTER, true);
-  minute_.paint(r, a);
+  if (multiDay_) {
+    from_.paint(r, a);
+    r.drawText(L"al", L.toWord, TextStyle::Small, white(0.85f * a), DWRITE_TEXT_ALIGNMENT_CENTER);
+    to_.paint(r, a);
+  } else {
+    hour_.paint(r, a);
+    r.drawText(L":", L.colon, TextStyle::Body, white(a), DWRITE_TEXT_ALIGNMENT_CENTER, true);
+    minute_.paint(r, a);
+  }
   desc_.paint(r, a);
   if (titleError_)
     drawError(r, L"Escribe un título", {L.titleError.l, L.titleError.t + 1, L.titleError.r, L.titleError.b + 2}, a);
-  if (hourError_) drawError(r, L"Hora no válida", L.hourError, a);
+  if (hourError_) drawError(r, multiDay_ ? L"No válidas" : L"Hora no válida", multiDay_ ? L.datesError : L.hourError, a);
 
   for (int i = 0; i < 3; ++i) {
     const RectF& c = L.checks[i];

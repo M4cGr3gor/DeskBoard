@@ -230,9 +230,9 @@ TEST(eventos_cancelados_no_avisan) {
   CHECK(setCancelled(s, idA, true) && setCancelled(s, idB, true));
   CHECK(findEvent(s, idA)->cancelled);
   CHECK(computeDigest(s, {2026, 12, 5}).empty());  // ni hoy ni próximos
-  CHECK(!hasActiveEvents(s, {2026, 12, 5}));          // sin barrita en el calendario
+  CHECK(!hasActiveSingleDayEvents(s, {2026, 12, 5}));          // sin barrita en el calendario
   CHECK(!eventsOn(s, {2026, 12, 5}).empty());         // pero sigue en la lista del día
-  CHECK(setCancelled(s, idA, false) && hasActiveEvents(s, {2026, 12, 5}));
+  CHECK(setCancelled(s, idA, false) && hasActiveSingleDayEvents(s, {2026, 12, 5}));
   CHECK(!setCancelled(s, 999, true));
 }
 

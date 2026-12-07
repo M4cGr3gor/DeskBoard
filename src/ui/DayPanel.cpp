@@ -94,7 +94,11 @@ void DayPanel::reload() {
     Item it;
     it.id = e->id;
     it.cancelled = e->cancelled;
-    const std::wstring hour = e->time >= 0 ? formatHm(e->time) + L"  " : L"";
+    // Delante del título, en seminegrita: la hora o, en un evento de varios días, "Día 2 de 5".
+    const std::wstring hour = isMultiDay(*e) ? L"Día " + std::to_wstring(daysBetween(e->date, date_) + 1) + L" de " +
+                                                   std::to_wstring(spanDays(*e)) + L"  "
+                              : e->time >= 0 ? formatHm(e->time) + L"  "
+                                             : L"";
     it.title = r.makeLayout(hour + e->title, TextStyle::Body, textW);
     if (it.title) {
       it.title->SetFontWeight(DWRITE_FONT_WEIGHT_SEMI_BOLD, {0, static_cast<UINT32>(hour.size())});

@@ -22,6 +22,7 @@ const IcsZone* zoneIn(const IcsCalendar& c, const std::wstring& tzid) {
 Event merged(const Event& existing, const ImportedEvent& in) {
   Event e = existing;
   e.date = in.date;
+  e.endDate = in.endDate;
   e.time = in.time;
   e.title = in.title;
   e.description = in.description;
@@ -34,6 +35,7 @@ Event fresh(const ImportedEvent& in) {
   Event e;
   e.uid = in.uid;
   e.date = in.date;
+  e.endDate = in.endDate;
   e.time = in.time;
   e.title = in.title;
   e.description = in.description;
@@ -113,6 +115,11 @@ std::vector<ImportedEvent> toImported(const IcsCalendar& c, const Date& today, c
     ImportedEvent in;
     in.uid = ev.uid;
     toLocal(wall, in.date, in.time);
+    // Todo el día y más de un día (DTEND no se incluye): evento de varios días, con la misma duración en cada serie.
+    if (st.minute < 0 && ev.end && ev.end->minute < 0) {
+      const int extra = daysBetween(st.date, ev.end->date) - 1;
+      if (extra >= 1) in.endDate = fromDays(toDays(in.date) + extra);
+    }
     in.title = ev.summary.find_first_not_of(L" \t") == std::wstring::npos ? L"Sin título" : ev.summary;
     in.description = ev.location.empty() ? ev.description : L"Lugar: " + ev.location + L"\n" + ev.description;
     if (in.description.size() > kMaxDescription) in.description.resize(kMaxDescription);
