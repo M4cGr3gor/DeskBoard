@@ -137,8 +137,30 @@ void EventPanel::save() {
   cal_.requestClose(CalendarWindow::Close::Editor);
 }
 
+bool EventPanel::canRemove() const { return eventId_ && findEvent(app_.events, eventId_); }
+
+void EventPanel::remove() {
+  const uint64_t id = eventId_;
+  removeEvent(app_.events, id);
+  app_.markEventsDirty();
+  cal_.eventsChanged();
+  cal_.requestClose(CalendarWindow::Close::Editor);  // no se destruye dentro de su propio mensaje
+}
+
 void EventPanel::onMouseDown(float x, float y, bool shift) {
   const EventPanelLayout& L = layout_;
+  const bool confirming = confirmRemove_;
+  confirmRemove_ = false;  // cualquier otro clic deja el botón como estaba
+  if (confirming) invalidate();
+  if (canRemove() && L.remove.contains(x, y)) {
+    if (confirming) {
+      remove();
+    } else {
+      confirmRemove_ = true;
+      invalidate();
+    }
+    return;
+  }
   if (L.close.contains(x, y) || L.cancel.contains(x, y)) {
     cal_.requestClose(CalendarWindow::Close::Editor);
     return;
@@ -303,6 +325,15 @@ void EventPanel::paint(float, float) {
     r.drawText(kCheckLabels[i], {box.r + 8, c.t, c.r, c.b}, TextStyle::Body, white(a));
   }
 
+  if (canRemove()) {
+    if (confirmRemove_) {  // segundo clic para borrar del todo
+      r.fillRounded(L.remove, 4.f, rgbColor(kErrorColor, 0.9f * a));
+      r.drawText(L"¿Seguro?", L.remove, TextStyle::Body, white(a), DWRITE_TEXT_ALIGNMENT_CENTER, true);
+    } else {
+      r.strokeRounded(L.remove, 4.f, rgbColor(kErrorColor, 0.9f * a), 1.f);
+      r.drawText(L"Eliminar", L.remove, TextStyle::Body, white(a), DWRITE_TEXT_ALIGNMENT_CENTER);
+    }
+  }
   r.strokeRounded(L.cancel, 4.f, white(0.6f * a), 1.f);
   r.drawText(L"Cancelar", L.cancel, TextStyle::Body, white(a), DWRITE_TEXT_ALIGNMENT_CENTER);
   r.fillRounded(L.save, 4.f, white(0.9f * a));

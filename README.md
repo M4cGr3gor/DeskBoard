@@ -14,7 +14,7 @@
 - **Calendario** de cristal con la semana empezando en lunes.
   - Eventos con hora opcional, descripción y recordatorios de 1, 2 o 3 días antes, que llegan como notificaciones de Windows.
   - **Eventos de varios días:** arrastra de un día a otro (o Mayús+clic) para marcar una franja y pulsa «+ Evento». Se ven como una barra continua bajo los días que ocupan.
-  - Panel del día, lista de todos los eventos, cancelar y reactivar eventos.
+  - Panel del día, lista de todos los eventos, cancelar y reactivar eventos, y borrarlos (con confirmación) desde la lista o el editor.
   - **Importa invitaciones a reuniones** (Teams, Outlook, Google Calendar…) arrastrando un `.ics` o un correo `.eml`, o con doble clic en un `.ics`. Convierte las zonas horarias, entiende las reuniones periódicas y reconoce si una invitación actualiza o cancela una reunión ya importada.
 - **Widgets** al estilo Rainmeter, todos opcionales:
   - **Reloj:** seis estilos, dos digitales y cuatro analógicos, en 12 o 24 h, con segundos y fondo opcionales.

@@ -74,8 +74,9 @@ src/ui/
                 + AddFontResource + WM_FONTCHANGE) y descargar las del catálogo con WinHTTP en otro hilo; desde un .zip
                 con el tar.exe de Windows
   DayPanel      Eventos de un día: lista, editar, eliminar con confirmación, "Añadir evento"
-  EventPanel    Añadir o editar un evento
-  AgendaPanel   Todos los eventos por día (en el hueco del panel del día); un clic en un evento abre su editor
+  EventPanel    Añadir o editar un evento; "Eliminar" (solo si ya existe) borra con un segundo clic ("¿Seguro?")
+  AgendaPanel   Todos los eventos por día (en el hueco del panel del día); un clic en un evento abre su editor;
+                papelera con "¿Eliminar? Sí / No" en la fila (confirmId_)
   TextField     Campo de texto sobre TextBuffer para los paneles (cursor fijo, sin parpadeo)
   EditMenu      Menú contextual Cortar / Copiar / Pegar de notas y paneles (se crea y destruye al usarlo)
 src/app/

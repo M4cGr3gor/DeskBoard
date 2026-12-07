@@ -29,6 +29,8 @@ class EventPanel : public GlassWindow {
   void focusField(int i);
   void onMouseDown(float x, float y, bool shift);
   void save();
+  bool canRemove() const;  // editando un evento que existe
+  void remove();           // lo borra del todo y cierra el editor
 
   CalendarWindow& cal_;
   Date date_;
@@ -45,6 +47,7 @@ class EventPanel : public GlassWindow {
   int focus_ = 0;  // 0 título, 1 horas (o primer día), 2 minutos (o último día), 3 descripción
   bool checks_[3] = {};
   bool titleError_ = false, hourError_ = false;
+  bool confirmRemove_ = false;  // "Eliminar" pulsado una vez: el segundo clic borra
   bool selecting_ = false;
   bool menuOnField_ = false;  // el último clic derecho cayó en un campo de texto
 };

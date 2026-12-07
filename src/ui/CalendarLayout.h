@@ -59,7 +59,7 @@ std::vector<DayRow> layoutDayRows(const std::vector<std::pair<uint64_t, float>>&
 // Cada etiqueta va justo encima de su campo.
 struct EventPanelLayout {
   RectF sheet, close, title, titleField, titleError, hourField, colon, minuteField, hourError, descField, checks[3], cancel,
-      save;
+      save, remove;  // remove: "Eliminar", solo al editar un evento que ya existe
   // Evento de varios días: en la fila de la hora, "Del" [dd/mm/aaaa] "al" [dd/mm/aaaa] y el hueco del error.
   RectF fromField, toWord, toField, datesError;
 };

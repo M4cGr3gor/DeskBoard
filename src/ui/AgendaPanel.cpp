@@ -32,6 +32,22 @@ RectF cancelRect(const RectF& list, float top) {
   return {list.r - 4 - kButton, top + (kEventRowH - kButton) / 2, list.r - 4, top + (kEventRowH + kButton) / 2};
 }
 
+// Papelera, a la izquierda de cancelar.
+RectF trashRect(const RectF& list, float top) {
+  const RectF c = cancelRect(list, top);
+  return {c.l - 4 - kButton, c.t, c.l - 4, c.b};
+}
+
+// Confirmación de borrado en la fila: "Sí" y "No" al final.
+RectF confirmNoRect(const RectF& list, float top) {
+  const RectF c = cancelRect(list, top);
+  return {list.r - 4 - 34, c.t, list.r - 4, c.b};
+}
+RectF confirmYesRect(const RectF& list, float top) {
+  const RectF no = confirmNoRect(list, top);
+  return {no.l - 4 - 34, no.t, no.l - 4, no.b};
+}
+
 }  // namespace
 
 AgendaPanel::AgendaPanel(App& app, CalendarWindow& cal) : GlassWindow(app, L"DeskBoard"), cal_(cal) {
@@ -48,6 +64,7 @@ void AgendaPanel::show() {
 
 void AgendaPanel::reload() {
   rows_ = buildAgenda(app_.events);
+  if (confirmId_ && !findEvent(app_.events, confirmId_)) confirmId_ = 0;
   tops_.clear();
   float y = 0;
   for (const AgendaRow& r : rows_) {
@@ -86,11 +103,29 @@ LRESULT AgendaPanel::onMessage(UINT msg, WPARAM wp, LPARAM lp, bool& handled) {
       const RectF list = listRect(rc.bottom / scale());
       if (!list.contains(p.x, p.y)) return 0;
       const float ly = p.y - list.t + scrollY_;
+      const uint64_t confirming = confirmId_;
+      confirmId_ = 0;  // cualquier clic quita la confirmación; solo "Sí" borra
+      if (confirming) invalidate();
       for (size_t i = 0; i < rows_.size(); ++i) {
         const float h = rows_[i].event ? kEventRowH : kDayRowH;
         if (ly >= tops_[i] && ly < tops_[i] + h) {
           const Event* e = rows_[i].event;
-          if (e && cancelRect(list, list.t + tops_[i] - scrollY_).contains(p.x, p.y)) {  // cancelar o reactivar
+          const float top = list.t + tops_[i] - scrollY_;
+          if (e && e->id == confirming) {  // la fila muestra "¿Eliminar? Sí / No"
+            if (confirmYesRect(list, top).contains(p.x, p.y)) {
+              const uint64_t id = e->id;
+              removeEvent(app_.events, id);
+              app_.markEventsDirty();
+              cal_.eventDeleted(id);  // cierra su editor si está abierto y recarga esta lista
+            }
+            return 0;
+          }
+          if (e && trashRect(list, top).contains(p.x, p.y)) {
+            confirmId_ = e->id;
+            invalidate();
+            return 0;
+          }
+          if (e && cancelRect(list, top).contains(p.x, p.y)) {  // cancelar o reactivar
             setCancelled(app_.events, e->id, !e->cancelled);
             app_.markEventsDirty();
             cal_.eventsChanged();  // recarga esta lista (rows_ ya no vale)
@@ -122,7 +157,12 @@ LRESULT AgendaPanel::onMessage(UINT msg, WPARAM wp, LPARAM lp, bool& handled) {
     }
     case WM_KEYDOWN:
       if (wp == VK_ESCAPE) {
-        cal_.requestClose(CalendarWindow::Close::Top);
+        if (confirmId_) {  // Esc primero quita la confirmación
+          confirmId_ = 0;
+          invalidate();
+        } else {
+          cal_.requestClose(CalendarWindow::Close::Top);
+        }
         return 0;
       }
       break;
@@ -160,12 +200,23 @@ void AgendaPanel::paint(float wDip, float hDip) {
       r.drawText(head, {list.l, top + 4, list.r - 4, top + h}, TextStyle::Small, white(0.75f * k * a));
     } else {
       const Event& e = *row.event;
+      if (e.id == confirmId_) {  // en lugar del evento: "¿Eliminar «título»? Sí / No"
+        const RectF yes = confirmYesRect(list, top), no = confirmNoRect(list, top);
+        r.fillRounded({list.l - 2, top + 1, list.r - 2, top + h - 1}, 4.f, D2D1::ColorF(0, 0, 0, 0.35f * a));
+        r.drawText(L"¿Eliminar «" + e.title + L"»?", {list.l + 4, top, yes.l - 4, top + h}, TextStyle::Body, white(a));
+        r.strokeRounded(yes, 4.f, white(0.8f * a), 1.f);
+        r.drawText(L"Sí", yes, TextStyle::Small, white(a), DWRITE_TEXT_ALIGNMENT_CENTER);
+        r.strokeRounded(no, 4.f, white(0.8f * a), 1.f);
+        r.drawText(L"No", no, TextStyle::Small, white(a), DWRITE_TEXT_ALIGNMENT_CENTER);
+        continue;
+      }
       const float kc = e.cancelled ? 0.55f * k : k;  // cancelado: tachado y apagado
       if (e.time >= 0)
         r.drawText(formatHm(e.time), {list.l, top, list.l + kHourW, top + h}, TextStyle::Body, white(kc * a),
                    DWRITE_TEXT_ALIGNMENT_LEADING, true);
       const RectF cancel = cancelRect(list, top);
-      const RectF title{list.l + kHourW, top, cancel.l - 4, top + h};
+      const RectF trash = trashRect(list, top);
+      const RectF title{e.time >= 0 ? list.l + kHourW : list.l, top, trash.l - 4, top + h};  // sin hora, desde el borde
       // Un evento de varios días sale una vez, en su primer día, con hasta cuándo dura.
       const std::wstring text = isMultiDay(e) ? e.title + L"  · hasta el " + formatDmy(lastDay(e)).substr(0, 5) : e.title;
       if (auto l = r.makeLayout(text, TextStyle::Body, title.width(), h)) {
@@ -178,6 +229,7 @@ void AgendaPanel::paint(float wDip, float hDip) {
         if (e.cancelled) l->SetStrikethrough(TRUE, {0, static_cast<UINT32>(e.title.size())});
         r.drawLayout(l.Get(), title.l, title.t, white(kc * a));
       }
+      r.drawIcon(kIconTrash, trash, k * a);
       r.drawIcon(e.cancelled ? kIconRestore : kIconCancel, cancel, k * a);
     }
   }

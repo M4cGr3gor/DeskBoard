@@ -150,5 +150,6 @@ EventPanelLayout computeEventPanelLayout() {
   for (int i = 0; i < 3; ++i) L.checks[i] = {left, 230 + i * 22.f, right, 250 + i * 22.f};
   L.save = {right - 80, H - 30, right, H - 6};
   L.cancel = {L.save.l - 8 - 80, H - 30, L.save.l - 8, H - 6};
+  L.remove = {left, H - 30, L.cancel.l - 8, H - 6};
   return L;
 }
