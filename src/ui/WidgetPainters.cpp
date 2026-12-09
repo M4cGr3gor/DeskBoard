@@ -12,7 +12,7 @@
 namespace {
 
 constexpr float kPi = 3.14159265f;
-constexpr uint32_t kCpuColor = 0x85B7EB, kMemColor = 0xAFA9EC, kDiskColor = 0x5DCAA5, kNetColor = 0xF0997B;
+constexpr uint32_t kCpuColor = 0x85B7EB, kMemColor = 0xAFA9EC, kDiskColor = 0x5DCAA5, kNetColor = 0xF0997B, kNetUpColor = 0x4FC3F7;  // subida: azul cielo, bien distinto del naranja de la bajada
 
 D2D1_COLOR_F white(float a) { return D2D1::ColorF(1, 1, 1, a); }
 
@@ -104,9 +104,66 @@ void label(Renderer& r, const std::wstring& text, const RectF& box, float size, 
   r.drawText(text, box, TextStyle::Body, white(alpha), align, false, size);
 }
 
+// Ancho de una línea de texto (fuente de las etiquetas) a ese tamaño.
+float textWidth(Renderer& r, const std::wstring& text, float size, bool bold = false) {
+  auto l = r.makeLayout(text, TextStyle::Body, 10000.f, size * 3);
+  if (!l) return 0.f;
+  l->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+  l->SetFontSize(size, {0, static_cast<UINT32>(text.size())});
+  if (bold) l->SetFontWeight(DWRITE_FONT_WEIGHT_BOLD, {0, static_cast<UINT32>(text.size())});
+  DWRITE_TEXT_METRICS m{};
+  return SUCCEEDED(l->GetMetrics(&m)) ? m.widthIncludingTrailingWhitespace : 0.f;
+}
+
+// Texto de un color, alineado a la izquierda de `box` y centrado en vertical; bold: negrita de verdad (no semi).
+void colorText(Renderer& r, const std::wstring& text, const RectF& box, float size, D2D1_COLOR_F col,
+               bool bold = false) {
+  auto l = r.makeLayout(text, TextStyle::Body, box.width(), box.height());
+  if (!l) return;
+  const DWRITE_TEXT_RANGE all{0, static_cast<UINT32>(text.size())};
+  l->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+  l->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+  l->SetFontSize(size, all);
+  if (bold) l->SetFontWeight(DWRITE_FONT_WEIGHT_BOLD, all);
+  if (g_textShadow) {
+    const float d = std::max(1.f, size * 0.08f);
+    r.drawLayout(l.Get(), box.l + d, box.t + d, D2D1::ColorF(0, 0, 0, 0.5f));
+  }
+  r.drawLayout(l.Get(), box.l, box.t, col);
+}
+
+// Bajada y subida alineadas a la derecha de `box`: "↓ 15,0 Kb/s   ↑ 2,1 Kb/s", cada flecha del color de su línea
+// y algo separada de la cifra. Si no caben junto al nombre de la celda (minLeft), se reducen.
+constexpr float kArrowScale = 1.4f;  // las flechas, algo mayores que las cifras
+
+void rateValues(Renderer& r, const SystemSample& s, const RectF& box, float minLeft, float size, float u, float ta) {
+  const std::wstring down = formatRate(s.netDown), up = formatRate(s.netUp);
+  auto widths = [&](float sz, float& wa, float& wd, float& wu) {
+    wa = textWidth(r, L"↓", sz * kArrowScale, true);  // flechas en negrita y mayores: se distinguen mejor
+    wd = textWidth(r, down, sz);
+    wu = textWidth(r, up, sz);
+  };
+  float wa = 0, wd = 0, wu = 0;
+  widths(size, wa, wd, wu);
+  const float arrowGap = 1.5f * u, pairGap = 6 * u;
+  const float total = 2 * (wa + arrowGap) + wd + wu + pairGap, room = box.r - minLeft;
+  if (total > room && room > 0) {
+    size *= room / total;
+    widths(size, wa, wd, wu);
+  }
+  float x = box.r - wu;
+  colorText(r, up, {x, box.t, box.r + 1, box.b}, size, white(0.85f * ta));
+  x -= arrowGap + wa;
+  colorText(r, L"↑", {x, box.t - 2 * u, x + wa + 1, box.b + 2 * u}, size * kArrowScale, rgbColor(kNetUpColor, ta), true);
+  x -= pairGap + wd;
+  colorText(r, down, {x, box.t, x + wd + 1, box.b}, size, white(0.85f * ta));
+  x -= arrowGap + wa;
+  colorText(r, L"↓", {x, box.t - 2 * u, x + wa + 1, box.b + 2 * u}, size * kArrowScale, rgbColor(kNetColor, ta), true);
+}
+
 // Gráfica de línea de un historial (0..maxV) dentro de `box`.
-void graph(Renderer& r, const History& h, const RectF& box, float maxV, uint32_t color, float a) {
-  r.strokeRounded(box, 2.f, white(0.25f * a), 1.f);
+void graph(Renderer& r, const History& h, const RectF& box, float maxV, uint32_t color, float a, bool frame = true) {
+  if (frame) r.strokeRounded(box, 2.f, white(0.25f * a), 1.f);
   if (h.size() < 2 || maxV <= 0) return;
   const float step = box.width() / (kHistory - 1), x0 = box.r - step * (h.size() - 1);
   auto y = [&](float v) { return box.b - 1.5f - std::clamp(v / maxV, 0.f, 1.f) * (box.height() - 3); };
@@ -330,7 +387,7 @@ void drawMonitor(Renderer& r, const MonitorLook& k, const SystemSample& s, const
     std::wstring text = L"CPU " + pct(s.cpu) + L" · RAM " + pct(s.mem);
     for (const DriveSpace& d : s.drives)
       text += L" · " + driveName(d) + L" " + (d.total ? formatGb(d.free) + L" libres" : std::wstring(L"—"));
-    text += L" · ↓" + formatRate(s.netDown);
+    text += L" · ↓ " + formatRate(s.netDown) + L"  ↑ " + formatRate(s.netUp);
     if (k.processes) {  // solo el primero de cada lista
       if (!s.top.cpu.empty()) text += L" · CPU: " + s.top.cpu[0].name + L" " + formatCpuTenths(s.top.cpu[0].cpuTenths);
       if (!s.top.mem.empty()) text += L" · RAM: " + s.top.mem[0].name + L" " + formatMemory(s.top.mem[0].mem);
@@ -356,6 +413,7 @@ void drawMonitor(Renderer& r, const MonitorLook& k, const SystemSample& s, const
       const float cw = (a.width() - 2 * pad - 10 * u) / 2;
       float netMax = 1;
       for (size_t i = 0; i < hs.net.size(); ++i) netMax = std::max(netMax, hs.net.at(i));
+      for (size_t i = 0; i < hs.netUp.size(); ++i) netMax = std::max(netMax, hs.netUp.at(i));
       struct Cell {
         const wchar_t* name;
         std::wstring value;
@@ -365,12 +423,18 @@ void drawMonitor(Renderer& r, const MonitorLook& k, const SystemSample& s, const
       } cells[4] = {{L"CPU", pct(s.cpu), &hs.cpu, 100, kCpuColor},
                     {L"Memoria", usedGb(s), &hs.mem, 100, kMemColor},
                     {L"Disco (C:)", pct(s.disk), &hs.disk, 100, kDiskColor},
-                    {L"Red", L"↓" + formatRate(s.netDown), &hs.net, netMax, kNetColor}};
+                    {L"Red", L"", &hs.net, netMax, kNetColor}};
       for (int i = 0; i < 4; ++i) {
         const float x = a.l + pad + (i % 2) * (cw + 10 * u), y = a.t + pad + (i / 2) * 52 * u;
         label(r, cells[i].name, {x, y, x + cw, y + 16 * u}, fs, ta);
-        label(r, cells[i].value, {x, y, x + cw, y + 16 * u}, fs * 0.92f, 0.85f * ta, DWRITE_TEXT_ALIGNMENT_TRAILING);
-        graph(r, *cells[i].h, {x, y + 18 * u, x + cw, y + 48 * u}, cells[i].maxV, cells[i].color, ta);
+        const RectF plot{x, y + 18 * u, x + cw, y + 48 * u};
+        graph(r, *cells[i].h, plot, cells[i].maxV, cells[i].color, ta);
+        if (i < 3) {
+          label(r, cells[i].value, {x, y, x + cw, y + 16 * u}, fs * 0.92f, 0.85f * ta, DWRITE_TEXT_ALIGNMENT_TRAILING);
+        } else {  // red: subida encima de la bajada, en la misma escala; las dos cifras por separado
+          graph(r, hs.netUp, plot, netMax, kNetUpColor, ta, false);
+          rateValues(r, s, {x, y, x + cw, y + 16 * u}, x + textWidth(r, cells[i].name, fs) + 5 * u, fs * 0.92f, u, ta);
+        }
       }
       float y = a.t + 118 * u;
       if (k.processes) y = drawProcesses(r, k, s, a, u, fs, ta) + 8 * u;
@@ -423,7 +487,7 @@ void drawMonitor(Renderer& r, const MonitorLook& k, const SystemSample& s, const
         y += 28 * u;
       }
       if (k.processes) y = drawProcesses(r, k, s, a, u, fs, ta) + 4 * u;
-      label(r, L"Red ↓" + formatRate(s.netDown) + L"  ↑" + formatRate(s.netUp), {a.l + pad, y + 2 * u, a.r - pad, y + 20 * u},
+      label(r, L"Red   ↓ " + formatRate(s.netDown) + L"   ↑ " + formatRate(s.netUp), {a.l + pad, y + 2 * u, a.r - pad, y + 20 * u},
             fs, 0.85f * ta);
       break;
     }

@@ -23,7 +23,7 @@ struct DateLook {
 void drawDate(Renderer&, const DateLook&, const RectF& area, const SYSTEMTIME& now);
 
 struct MonitorHistories {
-  History cpu, mem, disk, net;
+  History cpu, mem, disk, net, netUp;  // red: bajada y subida (Kb/s)
 };
 struct MonitorLook {
   MonitorStyle style = MonitorStyle::Full;

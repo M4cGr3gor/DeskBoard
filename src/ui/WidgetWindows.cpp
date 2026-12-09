@@ -161,6 +161,7 @@ void MonitorWindow::onTick() {
   hist_.mem.push(static_cast<float>(last_.mem));
   hist_.disk.push(static_cast<float>(std::max(0, last_.disk)));
   hist_.net.push(static_cast<float>(last_.netDown) / 1000.f);  // Kb/s (la gráfica se escala a su máximo)
+  hist_.netUp.push(static_cast<float>(last_.netUp) / 1000.f);
 }
 
 void MonitorWindow::draw(Renderer& r, float wDip, float hDip) {

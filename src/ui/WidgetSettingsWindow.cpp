@@ -101,6 +101,7 @@ const MonitorHistories& demoHistories() {
       m.mem.push(45);
       m.disk.push(i % 9 == 0 ? 40.f : 2.f);
       m.net.push(i % 5 == 0 ? 600.f : 50.f);
+      m.netUp.push(i % 7 == 0 ? 250.f : 20.f);
     }
     return m;
   }();
